@@ -557,4 +557,5 @@ if __name__ == "__main__":
     import uvicorn
 
     logging.basicConfig(level=logging.INFO)
+    logging.getLogger("mcp.server.streamable_http").setLevel(logging.WARNING)
     uvicorn.run(create_http_app(), host=MCP_HOST, port=MCP_PORT, access_log=False)

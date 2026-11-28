@@ -14,6 +14,7 @@ bridge_pid=""
 mcp_pid=""
 tunnel_pid=""
 tailscaled_pid=""
+tailscaled_log="/tmp/tailscaled.log"
 backup_ready_file=""
 
 shutdown() {
@@ -128,7 +129,7 @@ until curl --fail --silent --output /dev/null --max-time 2 "$mcp_health_url"; do
     sleep 1
 done
 
-if [[ -n "${TS_AUTHKEY:-}" ]]; then
+if [[ -n "${TS_AUTHKEY:-}" || -s "/data/tailscale/tailscaled.state" ]]; then
     echo "Starting Tailscale userspace node for tailnet-only MCP access"
     mkdir -p /data/tailscale
     chmod 0700 /data/tailscale
@@ -136,7 +137,8 @@ if [[ -n "${TS_AUTHKEY:-}" ]]; then
         --tun=userspace-networking \
         --statedir=/data/tailscale \
         --socket=/tmp/tailscaled.sock \
-        --port=41641 &
+        --port=41641 \
+        >"$tailscaled_log" 2>&1 &
     tailscaled_pid=$!
     for _ in $(seq 1 30); do
         if [[ -S /tmp/tailscaled.sock ]]; then
@@ -144,17 +146,39 @@ if [[ -n "${TS_AUTHKEY:-}" ]]; then
         fi
         sleep 0.2
     done
-    tailscale --socket=/tmp/tailscaled.sock up \
-        --auth-key="${TS_AUTHKEY}" \
-        --hostname="${TS_HOSTNAME:-whatsapp-mcp}" \
-        --accept-dns=false \
-        --accept-routes=false \
-        --ssh=false \
+    ts_state=""
+    for _ in $(seq 1 15); do
+        ts_state="$(
+            tailscale --socket=/tmp/tailscaled.sock status --json 2>/dev/null \
+                | /app/whatsapp-mcp-server/.venv/bin/python -c "import json,sys; print(json.load(sys.stdin).get('BackendState',''))" 2>/dev/null \
+                || true
+        )"
+        if [[ -n "$ts_state" && "$ts_state" != "Starting" ]]; then
+            break
+        fi
+        sleep 0.2
+    done
+    ts_up_args=(
+        --hostname="${TS_HOSTNAME:-whatsapp-mcp}"
+        --accept-dns=false
+        --accept-routes=false
+        --ssh=false
         --advertise-exit-node=false
-    tailscale --socket=/tmp/tailscaled.sock serve --bg http://127.0.0.1:8000
+    )
+    # Avoid re-submitting an expired auth key when persisted node state is already authenticated.
+    if [[ "$ts_state" != "Running" && "$ts_state" != "Stopped" && -n "${TS_AUTHKEY:-}" ]]; then
+        # Do not print TS_AUTHKEY.
+        ts_up_args+=(--auth-key="${TS_AUTHKEY}")
+    fi
+    if ! tailscale --socket=/tmp/tailscaled.sock up "${ts_up_args[@]}"; then
+        echo "tailscale up failed (BackendState=${ts_state:-unknown}); recent tailscaled log:" >&2
+        tail -n 40 "$tailscaled_log" >&2 || true
+        shutdown 1
+    fi
+    tailscale --socket=/tmp/tailscaled.sock serve --bg "http://127.0.0.1:${WHATSAPP_MCP_PORT}"
     echo "Tailscale serve is up for hostname ${TS_HOSTNAME:-whatsapp-mcp} (tailnet only, not Funnel)"
 else
-    echo "TS_AUTHKEY is unset; skipping Tailscale"
+    echo "TS_AUTHKEY is unset and no saved Tailscale state exists; skipping Tailscale"
 fi
 
 if [[ "$tunnel_enabled" == "true" ]]; then
@@ -180,6 +204,11 @@ set +e
 wait -n "${worker_pids[@]}"
 status=$?
 set -e
+
+if [[ -n "$tailscaled_pid" ]] && ! kill -0 "$tailscaled_pid" 2>/dev/null; then
+    echo "tailscaled exited unexpectedly; recent tailscaled log:" >&2
+    tail -n 40 "$tailscaled_log" >&2 || true
+fi
 
 if [[ "$status" -eq 0 ]]; then
     status=1

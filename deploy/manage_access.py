@@ -17,6 +17,7 @@ from access_control import _CLIENT_ID, ALL_TOOLS, READ_TOOLS, AccessPolicy
 def private_write(path, value):
     fd, temporary = tempfile.mkstemp(dir=path.parent)
     try:
+        os.chmod(temporary, 0o600)
         with os.fdopen(fd, "w") as stream:
             stream.write(value)
         os.replace(temporary, path)
