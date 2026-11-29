@@ -259,7 +259,7 @@ See [coding guidance](../AGENTS.md) for conventions and verification commands.
 The root Dockerfile builds the Go package with `sqlite_fts5`, installs the locked
 Python dependencies and starts the private worker. It copies all runtime Go files.
 Keep the build context at the repository root; generated data and credentials
-are excluded. `railway.json` supplies the build and restart settings.
+are excluded. `.railway/railway.ts` supplies the build and restart settings.
 
 The bridge omits `/api/send` in read-only mode and keeps media retrieval available.
 The MCP HTTP boundary checks client keys on local, Tailscale, and optional OpenAI tunnel paths.

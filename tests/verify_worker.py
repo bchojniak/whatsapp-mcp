@@ -50,7 +50,7 @@ def rpc(method,params):
     with urllib.request.urlopen(request) as response: return json.load(response)['result']
 rpc('initialize',{'protocolVersion':'2025-06-18','capabilities':{},'clientInfo':{'name':'worker-fixture','version':'1'}})
 tools=rpc('tools/list',{})['tools']
-assert len(tools)==11 and not any(t['name']=='send_message' for t in tools)
+assert len(tools)==12 and not any(t['name']=='send_message' for t in tools)
 assert pathlib.Path('/tmp/fixture-tunnel-started').exists()==(sys.argv[1]=='tunnel')
 print('Real worker: authenticated MCP discovery, anonymous denial, and '+sys.argv[1]+' startup passed')
 """

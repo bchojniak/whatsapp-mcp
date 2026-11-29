@@ -57,6 +57,9 @@ from whatsapp import (
     get_message_identity as whatsapp_get_message_identity,
 )
 from whatsapp import (
+    get_recent_activity as whatsapp_get_recent_activity,
+)
+from whatsapp import (
     get_sync_status as whatsapp_get_sync_status,
 )
 from whatsapp import (
@@ -515,6 +518,44 @@ def download_media(
             )
         )
     return CallToolResult(content=content, structuredContent=payload)
+
+
+@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
+def get_recent_activity(
+    hours: int = 24,
+    since: Optional[str] = None,
+    max_chats: int = 20,
+    messages_per_chat: int = 5,
+    include_groups: bool = True,
+    include_from_me: bool = True,
+) -> Dict[str, Any]:
+    """Summarize recent WhatsApp activity across all active chats in one call.
+
+    Returns active chats ordered by most recent activity, each containing up to
+    messages_per_chat messages ordered chronologically within the lookback window.
+    Prefer this for daily check-ins or catching up across multiple conversations.
+
+    Args:
+        hours: Lookback window in hours (1-168, default 24); ignored when since is set.
+        since: Optional ISO-8601 timestamp lower bound overriding hours.
+        max_chats: Maximum active chats to return (1-50, default 20).
+        messages_per_chat: Maximum recent messages per chat (1-10, default 5).
+        include_groups: Include group chats (@g.us) when true (default true).
+        include_from_me: Include outgoing messages from me when true (default true).
+    """  # fmt: skip
+    hours = require_bounded_int("hours", hours, 1, 168)
+    max_chats = require_bounded_int("max_chats", max_chats, 1, MAX_RESULTS_PER_CALL)
+    messages_per_chat = require_bounded_int("messages_per_chat", messages_per_chat, 1, 10)
+    return protect_untrusted_result(
+        whatsapp_get_recent_activity(
+            hours=hours,
+            since=since,
+            max_chats=max_chats,
+            messages_per_chat=messages_per_chat,
+            include_groups=include_groups,
+            include_from_me=include_from_me,
+        )
+    )
 
 
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)

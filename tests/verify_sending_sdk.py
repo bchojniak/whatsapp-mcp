@@ -82,6 +82,8 @@ with (
         tools = rpc("tools/list", {}).json()["result"]["tools"]
         by_name = {tool["name"]: tool for tool in tools}
         assert set(by_name) == READ_TOOLS | {"send_message"}
+        reader_tools = {t["name"] for t in rpc("tools/list", {}, "reader").json()["result"]["tools"]}
+        assert reader_tools == READ_TOOLS
         assert "idempotency_key" in by_name["send_message"]["inputSchema"]["required"]
         assert by_name["send_message"]["annotations"]["readOnlyHint"] is False
         args = {

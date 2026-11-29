@@ -17,6 +17,8 @@ attachments/
 *.sqlite-wal
 *.sqlite3-shm
 *.sqlite3-wal
+.railway/node_modules/
+.railway/.cac-migration.json
 *.key
 *.pem
 .ruff_cache/

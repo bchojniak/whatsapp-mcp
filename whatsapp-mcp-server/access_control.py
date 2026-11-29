@@ -24,11 +24,12 @@ READ_TOOLS = frozenset(
         "get_last_interaction",
         "get_message_context",
         "get_message_identity",
+        "get_recent_activity",
         "download_media",
         "get_sync_status",
     }
 )
-LEGACY_READ_TOOLS = READ_TOOLS - {"get_message_identity"}
+LEGACY_READ_TOOLS = READ_TOOLS - {"get_message_identity", "get_recent_activity"}
 WRITE_TOOLS = frozenset({"send_message"})
 ALL_TOOLS = READ_TOOLS | WRITE_TOOLS
 CURRENT_CLIENT = ContextVar("whatsapp_mcp_client", default=None)
@@ -193,6 +194,41 @@ async def _read_body(receive, send):
             return bytes(body)
 
 
+def _filter_tools_list_body(body: bytes, allowed_tools: frozenset[str]) -> bytes:
+    """Filter MCP tools/list JSON responses to tools permitted for the caller."""
+    try:
+        payload = json.loads(body)
+    except (ValueError, TypeError):
+        return body
+    if not isinstance(payload, dict):
+        return body
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        return body
+    tools = result.get("tools")
+    if not isinstance(tools, list):
+        return body
+    filtered = [
+        tool
+        for tool in tools
+        if isinstance(tool, dict) and tool.get("name") in allowed_tools
+    ]
+    if len(filtered) == len(tools):
+        return body
+    result["tools"] = filtered
+    return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+
+def _replace_content_length(headers, length: int):
+    updated = [
+        (name, value)
+        for name, value in headers
+        if name.lower() != b"content-length"
+    ]
+    updated.append((b"content-length", str(length).encode("ascii")))
+    return updated
+
+
 class ClientKeyMiddleware:
     """Reject unauthorized requests before they reach MCP or any data tool."""
 
@@ -264,8 +300,53 @@ class ClientKeyMiddleware:
             return await receive()
 
         started = time.monotonic()
+        filter_tools_list = method == "tools/list"
+        pending_start = None
+        pending_body = bytearray()
 
         async def audited_send(message):
+            nonlocal pending_start
+            if filter_tools_list:
+                if message["type"] == "http.response.start":
+                    audit.info(
+                        "client=%s method=%s tool=%s status=%s elapsed_ms=%d",
+                        client.name,
+                        method,
+                        tool,
+                        message["status"],
+                        int((time.monotonic() - started) * 1000),
+                    )
+                    pending_start = message
+                    return
+                if message["type"] == "http.response.body" and pending_start is not None:
+                    pending_body.extend(message.get("body", b""))
+                    if message.get("more_body", False):
+                        return
+                    raw_body = bytes(pending_body)
+                    start_msg = dict(pending_start)
+                    pending_start = None
+                    pending_body.clear()
+                    content_type = b"".join(
+                        value
+                        for name, value in start_msg.get("headers", [])
+                        if name.lower() == b"content-type"
+                    ).lower()
+                    if start_msg["status"] == 200 and b"application/json" in content_type:
+                        filtered_body = _filter_tools_list_body(raw_body, client.tools)
+                        if filtered_body is not raw_body:
+                            start_msg["headers"] = _replace_content_length(
+                                start_msg.get("headers", []), len(filtered_body)
+                            )
+                            raw_body = filtered_body
+                    await send(start_msg)
+                    await send(
+                        {
+                            "type": "http.response.body",
+                            "body": raw_body,
+                            "more_body": False,
+                        }
+                    )
+                    return
             if message["type"] == "http.response.start":
                 audit.info(
                     "client=%s method=%s tool=%s status=%s elapsed_ms=%d",

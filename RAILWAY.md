@@ -13,8 +13,8 @@ domain or TCP proxy. For a local worker without either service, use
 
 Create a private Railway service from this repository. Use the repository root
 as its Root Directory (leave the field unset or use `/`), the Dockerfile builder,
-and `Dockerfile` at that root. The root-level `railway.json` supplies the builder
-and restart settings. Do not select an enclosing workspace or a nested source
+and `Dockerfile` at that root. `.railway/railway.ts` supplies the builder
+and restart settings with unmanaged variables. Do not select an enclosing workspace or a nested source
 folder as the build context.
 
 Attach a persistent volume at `/data` and set `WHATSAPP_MCP_CLIENTS` to a valid

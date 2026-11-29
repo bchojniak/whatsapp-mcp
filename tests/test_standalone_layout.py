@@ -12,10 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class StandaloneLayoutTests(unittest.TestCase):
     def test_railway_uses_root_dockerfile(self):
-        configuration = json.loads((ROOT / "railway.json").read_text())
-        self.assertEqual(configuration["build"]["builder"], "DOCKERFILE")
-        self.assertEqual(configuration["build"]["dockerfilePath"], "Dockerfile")
-        self.assertTrue((ROOT / configuration["build"]["dockerfilePath"]).is_file())
+        iac_file = ROOT / ".railway" / "railway.ts"
+        self.assertTrue(iac_file.is_file())
+        content = iac_file.read_text()
+        self.assertIn('builder: "DOCKERFILE"', content)
+        self.assertIn('dockerfilePath: "Dockerfile"', content)
+        self.assertIn("managed: false", content)
+        self.assertTrue((ROOT / "Dockerfile").is_file())
 
     def test_docker_local_copy_inputs_exist_inside_context(self):
         sources = []

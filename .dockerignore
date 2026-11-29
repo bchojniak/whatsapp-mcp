@@ -20,3 +20,5 @@ whatsapp-bridge/whatsapp-bridge
 **/*.sqlite3-*
 **/*.key
 **/*.pem
+**/.railway/node_modules
+**/.railway/.cac-migration.json

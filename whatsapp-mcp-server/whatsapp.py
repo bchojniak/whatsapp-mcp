@@ -5,7 +5,7 @@ import os.path
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -474,6 +474,96 @@ def list_messages(
                     seen.add(key)
                     messages.append(_message_from_row(message_row))
         return format_messages_list(messages, show_chat_info=True)
+
+
+def get_recent_activity(
+    hours: int = 24,
+    since: Optional[str] = None,
+    max_chats: int = 20,
+    messages_per_chat: int = 5,
+    include_groups: bool = True,
+    include_from_me: bool = True,
+):
+    """Return recent messages grouped by active chat within a bounded lookback window."""
+    if since:
+        cutoff = datetime.fromisoformat(since.replace("Z", "+00:00")).isoformat()
+    else:
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+
+    scan_limit = min(max_chats * messages_per_chat * 4, 400)
+    with messages_connection() as conn:
+        conn.execute("BEGIN")
+        rows, has_more, _ = query_messages(
+            conn,
+            after=cutoff,
+            before=None,
+            sender_aliases=None,
+            chat_aliases=None,
+            query=None,
+            query_mode="substring",
+            media_type=None,
+            limit=scan_limit,
+            page=0,
+            cursor=None,
+            identity_index=identities,
+        )
+        sender_names = {}
+        grouped = {}
+        chat_order = []
+        counts = {}
+        for row in rows:
+            message = _message_from_row(row[:8])
+            if not include_groups and message.chat_jid.endswith("@g.us"):
+                continue
+            if not include_from_me and message.is_from_me:
+                continue
+            chat_key = message.chat_jid
+            counts[chat_key] = counts.get(chat_key, 0) + 1
+            if chat_key not in grouped:
+                if len(chat_order) >= max_chats:
+                    has_more = True
+                    continue
+                chat_order.append(chat_key)
+                grouped[chat_key] = {
+                    "chat_jid": chat_key,
+                    "chat_name": truncate_untrusted_text(
+                        identities.resolve(chat_key, message.chat_name)["name"] or "",
+                        256,
+                    ),
+                    "is_group": chat_key.endswith("@g.us"),
+                    "last_activity": message.timestamp.isoformat(),
+                    "messages": [],
+                }
+            if len(grouped[chat_key]["messages"]) < messages_per_chat:
+                grouped[chat_key]["messages"].append(
+                    _message_record(conn, message, sender_names)
+                )
+
+        remaining = 16_000
+        truncated = has_more
+        active_chats = []
+        for chat_key in chat_order:
+            entry = grouped[chat_key]
+            # Order messages chronologically inside each chat for easier reading.
+            entry["messages"].reverse()
+            entry["message_count_in_window"] = counts[chat_key]
+            cost = len(json.dumps(entry, ensure_ascii=False))
+            if cost > remaining and active_chats:
+                truncated = True
+                break
+            remaining -= cost
+            active_chats.append(entry)
+
+        return {
+            "since": cutoff,
+            "hours": None if since else hours,
+            "active_chats": active_chats,
+            "total_active_chats": len(counts),
+            "truncated": truncated,
+            "coverage": archive_coverage(
+                conn, MESSAGES_DB_PATH, None, identity_index=identities
+            ),
+        }
 
 
 def get_message_context(
