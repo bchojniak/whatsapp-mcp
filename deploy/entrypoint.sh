@@ -147,12 +147,15 @@ if [[ -n "${TS_AUTHKEY:-}" || -s "/data/tailscale/tailscaled.state" ]]; then
         sleep 0.2
     done
     ts_state=""
+    ts_has_requested_tags="false"
     for _ in $(seq 1 15); do
-        ts_state="$(
+        ts_info="$(
             tailscale --socket=/tmp/tailscaled.sock status --json 2>/dev/null \
-                | /app/whatsapp-mcp-server/.venv/bin/python -c "import json,sys; print(json.load(sys.stdin).get('BackendState',''))" 2>/dev/null \
+                | TS_WANT_TAGS="${TS_ADVERTISE_TAGS:-}" /app/whatsapp-mcp-server/.venv/bin/python -c "import json,os,sys; d=json.load(sys.stdin); want={t.strip() for t in os.environ.get('TS_WANT_TAGS','').split(',') if t.strip()}; have=set((d.get('Self') or {}).get('Tags') or []); print(d.get('BackendState',''), 'true' if want and want.issubset(have) else 'false')" 2>/dev/null \
                 || true
         )"
+        ts_state="${ts_info%% *}"
+        ts_has_requested_tags="${ts_info##* }"
         if [[ -n "$ts_state" && "$ts_state" != "Starting" ]]; then
             break
         fi
@@ -165,10 +168,24 @@ if [[ -n "${TS_AUTHKEY:-}" || -s "/data/tailscale/tailscaled.state" ]]; then
         --ssh=false
         --advertise-exit-node=false
     )
-    # Avoid re-submitting an expired auth key when persisted node state is already authenticated.
-    if [[ "$ts_state" != "Running" && "$ts_state" != "Stopped" && -n "${TS_AUTHKEY:-}" ]]; then
+    if [[ -n "${TS_ADVERTISE_TAGS:-}" ]]; then
+        ts_up_args+=(--advertise-tags="${TS_ADVERTISE_TAGS}")
+    fi
+    ts_needs_login="false"
+    if [[ "$ts_state" != "Running" && "$ts_state" != "Stopped" ]]; then
+        ts_needs_login="true"
+    elif [[ -n "${TS_ADVERTISE_TAGS:-}" && "$ts_has_requested_tags" != "true" && "${TS_AUTHKEY:-}" == tskey-client-* ]]; then
+        ts_needs_login="true"
+        ts_up_args+=(--force-reauth)
+    fi
+    # Avoid re-submitting an auth key when persisted node state is already authenticated with the expected tags.
+    if [[ "$ts_needs_login" == "true" && -n "${TS_AUTHKEY:-}" ]]; then
+        ts_effective_authkey="${TS_AUTHKEY}"
+        if [[ "$ts_effective_authkey" == tskey-client-* && "$ts_effective_authkey" != *"?"* ]]; then
+            ts_effective_authkey="${ts_effective_authkey}?ephemeral=false&preauthorized=true"
+        fi
         # Do not print TS_AUTHKEY.
-        ts_up_args+=(--auth-key="${TS_AUTHKEY}")
+        ts_up_args+=(--auth-key="${ts_effective_authkey}")
     fi
     if ! tailscale --socket=/tmp/tailscaled.sock up "${ts_up_args[@]}"; then
         echo "tailscale up failed (BackendState=${ts_state:-unknown}); recent tailscaled log:" >&2
