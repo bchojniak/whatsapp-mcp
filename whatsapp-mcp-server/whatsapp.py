@@ -544,7 +544,6 @@ def get_recent_activity(
         active_chats = []
         for chat_key in chat_order:
             entry = grouped[chat_key]
-            # Order messages chronologically inside each chat for easier reading.
             entry["messages"].reverse()
             entry["message_count_in_window"] = counts[chat_key]
             cost = len(json.dumps(entry, ensure_ascii=False))
