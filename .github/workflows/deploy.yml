@@ -1,0 +1,35 @@
+name: Deploy to XPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Tailscale CI secrets
+        id: check
+        env:
+          TS_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+        run: |
+          if [ -z "$TS_ID" ] || [ -z "$TS_SECRET" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping XPS deploy: set TS_OAUTH_CLIENT_ID and TS_OAUTH_SECRET repo secrets to enable."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Connect to Tailscale
+        if: steps.check.outputs.configured == 'true'
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Deploy on XPS
+        if: steps.check.outputs.configured == 'true'
+        run: ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@xps-13 "/srv/scripts/deploy.sh whatsapp-mcp"
