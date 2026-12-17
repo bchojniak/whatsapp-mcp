@@ -35,11 +35,15 @@ never credentials. Files have mode `0600`; the directory has mode `0700`.
 The directory is excluded from Git and Docker builds. Keep keys in each client's
 secret store. Do not put them in URLs, checked-in configuration or application logs.
 
-## Railway configuration
+## Service configuration
 
-Every mode requires `WHATSAPP_MCP_CLIENTS`. Tunnel mode also requires a key and
-OpenAI runtime credentials. The setup helper can prepare local access with
-`--no-tunnel`; see [local Docker setup](docs/LOCAL_DOCKER.md).
+Every host requires `WHATSAPP_MCP_CLIENTS`. Tunnel mode also requires a key and
+OpenAI runtime credentials from this installation's own OpenAI account. Prepare
+that private installation from the [repository README](README.md)
+(`deploy/prepare_install.py --no-tunnel`). The included Compose file is one
+way to load the generated `.access/worker.env`; see
+[Compose example](docs/LOCAL_DOCKER.md). On Railway, set the same variables
+on this person's own service.
 
 Tunnel configuration:
 
@@ -68,10 +72,12 @@ identity. The server does not assign a separate key to each end user.
 
 ## Connect a local agent
 
-For local Docker Compose, use Streamable HTTP at `http://127.0.0.1:8000/mcp`
-and header `X-WhatsApp-MCP-Key` with `.access/local-client.key`.
+When the MCP server is on the same computer, use Streamable HTTP at
+`http://127.0.0.1:8000/mcp` and header `X-WhatsApp-MCP-Key` with this
+installation's `.access/local-client.key`. The included Compose file publishes
+that address on loopback.
 For Tailscale, use `https://whatsapp-mcp.<tailnet>.ts.net/mcp` and the client's own
-key in the same header. The device must have Tailscale
+key in the same header. Tailscale is optional. The device must have Tailscale
 connectivity and permission to reach this service. Replace `<tailnet>` with your
 own tailnet's MagicDNS suffix, not another installation's address.
 

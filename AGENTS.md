@@ -3,11 +3,14 @@
 This is a standalone repository. Run build, deployment, and test commands from
 this root; the Docker build context is `.` and Railway uses `Dockerfile` here.
 
-For installation work, read `docs/INSTALLATION.md` and `RAILWAY.md`. Each
-installation has its own account, `.access` files, session, and runtime volume.
-Do not infer credentials or deployment IDs from another installation. Verify
-actual authenticated MCP calls through the intended client and report history
-gaps before declaring installation complete.
+Recipient installation is the repository `README.md`. Each installation has
+its own account, `.access` files, session, and runtime volume. Do not infer
+credentials or deployment IDs from another installation. Docker Compose and
+Railway are optional hosts for the worker image. `docs/INSTALLATION.md` and
+`RAILWAY.md` describe the Railway host. This repository still builds from the
+root Dockerfile, and the existing deploy-on-push workflow stays as it is.
+Verify actual authenticated MCP calls through the intended client and report
+history gaps before declaring installation complete.
 
 Apply clarity improvements whenever changing this project. Preserve existing
 behavior, tool signatures, defaults, response envelopes, errors, ordering, access

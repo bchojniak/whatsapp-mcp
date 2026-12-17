@@ -55,11 +55,14 @@ The tool description directs the agent to follow the user's sending instructions
 
 ## Enable it for a new installation
 
-Add `--allow-send-text` to the `deploy/prepare_install.py` command in
-[the installation guide](INSTALLATION.md). The prepared configuration sets
-`WHATSAPP_MCP_READ_ONLY=false` and grants `send_message` to the generated client
-(`openai-tunnel`, or `local-client` with `--no-tunnel`).
-Without that flag, the installer prepares read-only access.
+Ask the person before enabling text sending. The [repository README](../README.md)
+prepares a read-only installation. Only after they agree, add
+`--allow-send-text` to that `deploy/prepare_install.py` command. The prepared
+configuration sets `WHATSAPP_MCP_READ_ONLY=false` and grants `send_message` to
+the generated client (`local-client` with `--no-tunnel`, or `openai-tunnel`
+when they opted into a tunnel). Without that flag, the installer prepares
+read-only access. A Railway-hosted worker uses the same flag; see
+[Railway installation](INSTALLATION.md).
 
 ## Enable it for an installed client
 

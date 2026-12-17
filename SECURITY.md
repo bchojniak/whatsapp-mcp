@@ -29,9 +29,10 @@ client grant. These permissions cover the stored archive rather than individual
 conversations. Shared client keys do not identify individual end users.
 
 The WhatsApp bridge and pairing endpoint are private internal services. Keep
-them on loopback. Docker Compose publishes only the authenticated MCP port and
-binds it to the host's loopback interface. Remote access requires a private route
-such as Tailscale or an OpenAI tunnel.
+them on loopback on every host. The included Compose file publishes only the
+authenticated MCP port and binds it to the host's loopback interface. Another
+host should do the same. A client that is not on that host needs a private
+route, such as Tailscale or an OpenAI tunnel, belonging to this installation.
 
 The persistent volume contains readable WhatsApp content and linked-device keys.
 Anyone with access to that volume, backups, or worker administration can access

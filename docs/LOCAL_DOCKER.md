@@ -1,8 +1,10 @@
-# Local Docker setup
+# Compose example
 
-Run the WhatsApp bridge and authenticated MCP server on a computer with Docker
-Compose and Python 3.11 or later. This route does not need Railway, an OpenAI
-account, or a tunnel. It uses a named Docker volume for the archive and session.
+Optional. Use this when the person wants the worker image on a computer that
+already has Docker Compose and Python 3.11 or later. The installation steps
+are in the [repository README](../README.md). This file is one way to run
+that image. It does not need Railway, an OpenAI account, or a tunnel. It
+uses a named Docker volume for this installation's archive and session.
 
 ## Prepare access and history
 
@@ -13,10 +15,11 @@ python3 deploy/prepare_install.py --no-tunnel --history-days 30
 docker compose up --build -d
 ```
 
-Use `0` instead of `30` to request all available history. This is a recovery
-target, not a coverage guarantee. Add `--allow-send-text` to the preparation
-command only when text sending is wanted. Each installation uses its own
-`.access` directory, account, and runtime volume.
+`30` is the example for when they expressed no preference. Use the history
+period they chose; `0` requests all available history. That value is a
+recovery target, not a coverage guarantee. Add `--allow-send-text` only after
+they agree to text sending. Each installation uses its own `.access`
+directory, account, and runtime volume.
 
 The helper writes `.access/clients.json`, `.access/local-client.key`, and worker
 configuration. Keep these private. Compose reads `.access/worker.env` and exposes
