@@ -1,15 +1,25 @@
-# Installation
+# Railway installation
 
-The worker runs the WhatsApp bridge and authenticated MCP server. For local
-installation without Railway or OpenAI credentials, follow [Docker setup](LOCAL_DOCKER.md).
-The steps below cover Railway using a private OpenAI tunnel or Tailscale route.
-Configure the corresponding route in the MCP client's own settings.
+Railway is an optional host for the worker image. Skip this document when
+this person did not ask for Railway. The installation itself — their own
+WhatsApp, a private session, archive, and keys, read-only until they ask for
+text sending — is the [repository README](../README.md).
+
+Use a new project in this person's own Railway account. Leave other
+installations' projects, volumes, sessions, and keys unused. The included
+Compose file is a separate optional example for a computer that already has
+Docker Compose: [Compose example](LOCAL_DOCKER.md).
+
+The steps below deploy the same worker to Railway and connect it through a
+private OpenAI tunnel or a Tailscale route. Configure that route in the MCP
+client's own settings.
 
 ## Prerequisites
 
 - Access to this repository and a local environment with Python and `uv`.
-- A Railway account with an always-on service, persistent volumes, and CLI/SSH
-  access. Verify available resources and billing for that account.
+- This person's own Railway account, with an always-on service, persistent
+  volumes, and CLI/SSH access. Verify available resources and billing for
+  that account.
 - For the OpenAI route: a tunnel and a private runtime credential with Tunnels
   Read + Use. Creating or managing a tunnel requires Tunnels Read + Manage.
   For Tailscale-only access: a tailnet and a private authentication key instead.

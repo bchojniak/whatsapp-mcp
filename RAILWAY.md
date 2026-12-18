@@ -1,13 +1,18 @@
 # Private Railway worker deployment
 
-For a new account, start with [installation](docs/INSTALLATION.md).
-To transfer a saved session and archive, use the data-transfer instructions below.
+Railway is an optional host for the worker image. A new installation starts
+from the [repository README](README.md), using this person's own Railway
+account when they choose this host. Leave another installation's project,
+volume, and credentials unused. The Railway-specific setup steps are in
+[Railway installation](docs/INSTALLATION.md). To transfer a saved session and
+archive onto Railway, use the data-transfer instructions below.
 
 This image runs the Go WhatsApp bridge and an authenticated Python Streamable
-HTTP MCP server. On Railway, keep both listeners on loopback and connect through
-an OpenAI Secure MCP Tunnel, Tailscale, or both. Do not add a public Railway
-domain or TCP proxy. For a local worker without either service, use
-[Docker Compose](docs/LOCAL_DOCKER.md).
+HTTP MCP server. On Railway, keep both listeners on loopback and connect
+through an OpenAI Secure MCP Tunnel, Tailscale, or both when a client is not
+on the worker itself. Do not add a public Railway domain or TCP proxy. The
+same image can run on another host; [Compose](docs/LOCAL_DOCKER.md) is one
+local example.
 
 ## Configuration
 
@@ -68,7 +73,7 @@ Run only one WhatsApp bridge for this session. Keep the Railway service stopped
 during transfer, start it after the volume is complete, and do not restart the
 local bridge after the transfer. For a new account, start with an empty `/data`, enable
 `WHATSAPP_ALLOW_FRESH_STORE=true` and `WHATSAPP_PAIRING_MODE=true`, and follow the
-private SSH pairing flow in [installation](docs/INSTALLATION.md).
+private SSH pairing flow in [Railway installation](docs/INSTALLATION.md).
 Remove both flags after verifying the saved session. Keep `WHATSAPP_ALLOW_LOG_QR`
 disabled in the new installation flow.
 

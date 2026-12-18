@@ -1,7 +1,8 @@
 # Technical reference
 
 Detailed retrieval, ingestion, identity, diagnostic and recovery contracts.
-For setup, see the [installation guide](INSTALLATION.md).
+For setup, see the [repository README](../README.md). Railway-specific steps
+are in [Railway installation](INSTALLATION.md).
 
 ## Capabilities and invariants
 
@@ -157,6 +158,8 @@ See [coding guidance](../AGENTS.md) for conventions and verification commands.
 - `WHATSAPP_MCP_READ_ONLY`: defaults to true; media retrieval is still available.
 - Tunnel, Tailscale, transport and bridge settings are described in
   [Railway deployment](../RAILWAY.md) and [client access](../CLIENT_AUTH.md).
+  Those routes are optional. The worker image can run on another host; see
+  the [repository README](../README.md).
 - `WHATSAPP_HISTORY_DIAGNOSTIC_RUN_ID`: optional, bounded diagnostic experiment.
   It reads a **finished** report selected by `WHATSAPP_HISTORY_BACKFILL_RUN_ID`
   without modifying its checkpoints. It selects three distinct timed-out chats,
@@ -182,7 +185,7 @@ See [coding guidance](../AGENTS.md) for conventions and verification commands.
   commits/replays are counted separately. A crash between archive commit and
   trace persistence can undercount inserts, so diagnostics are evidence rather
   than a transactional audit of all delivery. Completed files remain on the
-  Railway volume. Removing this variable disables tracing without deleting them.
+  worker's `/data` volume. Removing this variable disables tracing without deleting them.
 - `WHATSAPP_HISTORY_DIAGNOSTIC_PREVIOUS_RUN_ID`: optional comparison with a
   completed diagnostic run. With a **new** diagnostic run ID, this selects up to
   three acknowledged, timed-out boundary attempts from that earlier experiment,
@@ -256,10 +259,13 @@ See [coding guidance](../AGENTS.md) for conventions and verification commands.
 
 ## Build and runtime
 
-The root Dockerfile builds the Go package with `sqlite_fts5`, installs the locked
-Python dependencies and starts the private worker. It copies all runtime Go files.
-Keep the build context at the repository root; generated data and credentials
-are excluded. `.railway/railway.ts` supplies the build and restart settings.
+The root Dockerfile is the worker image. It builds the Go package with
+`sqlite_fts5`, installs the locked Python dependencies, and starts the private
+worker through `deploy/entrypoint.sh`. It copies all runtime Go files. Run
+that image on a host chosen for this installation, with a persistent volume
+at `/data`. Keep the build context at the repository root; generated data and
+credentials are excluded. `.railway/railway.ts` supplies build and restart
+settings when Railway is the chosen host.
 
 The bridge omits `/api/send` in read-only mode and keeps media retrieval available.
 The MCP HTTP boundary checks client keys on local, Tailscale, and optional OpenAI tunnel paths.
