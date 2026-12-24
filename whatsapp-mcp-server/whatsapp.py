@@ -621,21 +621,25 @@ def _prepare_logical_chats(conn):
     )
 
 
-def _logical_chat_query(include_last_message=True):
-    fields = "NULL, NULL, NULL"
-    join = ""
-    if include_last_message:
-        fields = "m.content, m.sender, m.is_from_me"
-        join = (
-            " LEFT JOIN logical_messages m ON m.rowid = "
-            "(SELECT rowid FROM logical_messages "
-            "WHERE COALESCE(canonical_chat_jid,chat_jid)=c.canonical_chat_jid "
-            "ORDER BY julianday(timestamp) DESC, rowid DESC LIMIT 1)"
-        )
-    return (
-        f"SELECT c.jid, c.name, c.last_message_time, {fields} "
-        "FROM _logical_chats c" + join
-    )
+def _read_chats(conn, clause="", params=(), include_last_message=True):
+    """Select the chats first, then one preview each, so cost follows page size."""
+    rows = conn.execute(
+        "SELECT c.jid, c.name, c.last_message_time, c.canonical_chat_jid "
+        "FROM _logical_chats c" + clause,
+        params,
+    ).fetchall()
+    chats = []
+    for *chat, canonical_chat_jid in rows:
+        preview = None
+        if include_last_message:
+            preview = conn.execute(
+                "SELECT content, sender, is_from_me FROM logical_messages "
+                "WHERE COALESCE(canonical_chat_jid,chat_jid)=? "
+                "ORDER BY julianday(timestamp) DESC, rowid DESC LIMIT 1",
+                (canonical_chat_jid,),
+            ).fetchone()
+        chats.append(_chat_from_row((*chat, *(preview or (None, None, None)))))
+    return chats
 
 
 def _contact_addresses(conn, jid):
@@ -665,7 +669,7 @@ def list_chats(
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
-        sql = _logical_chat_query(include_last_message)
+        clause = ""
         params = []
         if query:
             conn.create_function(
@@ -679,15 +683,15 @@ def list_chats(
             for jid, name in names.items():
                 if fold(query) in fold((name or "") + " " + jid):
                     aliases.update(identities.aliases(jid))
-            clause = "(wa_fold(member.name) LIKE wa_fold(?) OR member.jid LIKE ?"
+            matches = "(wa_fold(member.name) LIKE wa_fold(?) OR member.jid LIKE ?"
             params.extend([f"%{query}%", f"%{query}%"])
             if aliases:
-                clause += " OR member.jid IN (" + ",".join("?" for _ in aliases) + ")"
+                matches += " OR member.jid IN (" + ",".join("?" for _ in aliases) + ")"
                 params.extend(sorted(aliases))
-            sql += (
+            clause = (
                 " WHERE EXISTS (SELECT 1 FROM _logical_chat_members member "
                 "WHERE member.canonical_chat_jid=c.canonical_chat_jid AND "
-                + clause
+                + matches
                 + "))"
             )
         order_by = (
@@ -695,9 +699,9 @@ def list_chats(
             if sort_by == "last_active"
             else "c.name"
         )
-        sql += f" ORDER BY {order_by}, c.jid LIMIT ? OFFSET ?"
+        clause += f" ORDER BY {order_by}, c.jid LIMIT ? OFFSET ?"
         params.extend([limit, page * limit])
-        return [_chat_from_row(row) for row in conn.execute(sql, params)]
+        return _read_chats(conn, clause, params, include_last_message)
 
 
 def search_contacts(query: str) -> List[Contact]:
@@ -740,7 +744,7 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
         _prepare_logical_chats(conn)
         addresses = _contact_addresses(conn, jid)
         placeholders = ",".join("?" for _ in addresses)
-        sql = _logical_chat_query() + (
+        clause = (
             f" WHERE c.canonical_chat_jid IN ({placeholders}) OR EXISTS "
             "(SELECT 1 FROM logical_messages participant "
             "WHERE COALESCE(participant.canonical_chat_jid,participant.chat_jid)="
@@ -748,8 +752,9 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
             f"COALESCE(participant.canonical_sender,participant.sender) IN ({placeholders}))"
             " ORDER BY julianday(c.last_message_time) DESC, c.jid LIMIT ? OFFSET ?"
         )
-        rows = conn.execute(sql, (*addresses, *addresses, limit, page * limit))
-        return [_chat_from_row(row) for row in rows]
+        return _read_chats(
+            conn, clause, (*addresses, *addresses, limit, page * limit)
+        )
 
 
 def get_last_interaction(jid: str) -> str:
@@ -784,12 +789,13 @@ def get_chat(chat_jid: str, include_last_message: bool = True) -> Optional[Chat]
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
-        row = conn.execute(
-            _logical_chat_query(include_last_message)
-            + " WHERE c.canonical_chat_jid=COALESCE(_wa_canonical_address(?),?)",
+        chats = _read_chats(
+            conn,
+            " WHERE c.canonical_chat_jid=COALESCE(_wa_canonical_address(?),?)",
             (chat_jid, chat_jid),
-        ).fetchone()
-        return _chat_from_row(row) if row else None
+            include_last_message,
+        )
+        return chats[0] if chats else None
 
 
 def get_direct_chat_by_contact(sender_phone_number: str) -> Optional[Chat]:

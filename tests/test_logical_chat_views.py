@@ -128,6 +128,35 @@ class LogicalChatViewTests(unittest.TestCase):
         self.assertEqual(pages[3], [])
         self.assertEqual(len(wa.list_chats(limit=2)), 2)
 
+    def test_small_page_does_not_look_up_every_preview(self):
+        with sqlite3.connect(self.path) as conn:
+            for i in range(300):
+                jid = f"1777000{i:04}@s.whatsapp.net"
+                conn.execute("INSERT INTO chats VALUES(?,?,?)", (jid, None, TIME))
+                conn.execute(
+                    "INSERT INTO messages VALUES(?,?,?,?,?,?,?)",
+                    (f"m{i}", jid, jid, "hi", TIME, 0, None),
+                )
+
+        def work(limit):
+            steps = 0
+            connect = wa.open_messages_db
+
+            def count():
+                nonlocal steps
+                steps += 1
+
+            def counted():
+                conn = connect()
+                conn.set_progress_handler(count, 1000)
+                return conn
+
+            with patch.object(wa, "open_messages_db", counted):
+                self.assertEqual(len(wa.list_chats(limit=limit)), limit)
+            return steps
+
+        self.assertLess(work(1) * 3, work(300))
+
     def test_alias_replay_does_not_change_timestamp_tie_winner(self):
         self.add_message("a", content="first", timestamp=TIME)
         chats = wa.list_chats()
