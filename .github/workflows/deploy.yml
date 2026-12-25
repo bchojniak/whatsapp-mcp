@@ -9,15 +9,16 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Check Tailscale CI secrets
+      - name: Check deploy secrets
         id: check
         env:
           TS_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           TS_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          SSH_KEY: ${{ secrets.XPS_DEPLOY_SSH_KEY }}
         run: |
-          if [ -z "$TS_ID" ] || [ -z "$TS_SECRET" ]; then
+          if [ -z "$TS_ID" ] || [ -z "$TS_SECRET" ] || [ -z "$SSH_KEY" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping XPS deploy: set TS_OAUTH_CLIENT_ID and TS_OAUTH_SECRET repo secrets to enable."
+            echo "::notice::Skipping XPS deploy: set TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET and XPS_DEPLOY_SSH_KEY repo secrets to enable."
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
@@ -32,4 +33,10 @@ jobs:
 
       - name: Deploy on XPS
         if: steps.check.outputs.configured == 'true'
-        run: ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@xps-13 "/srv/scripts/deploy.sh whatsapp-mcp"
+        env:
+          SSH_KEY: ${{ secrets.XPS_DEPLOY_SSH_KEY }}
+        # The server only lets this key run this one command.
+        run: |
+          (umask 077 && printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/deploy_key")
+          ssh -i "$RUNNER_TEMP/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=15 -o ConnectionAttempts=4 root@xps-13 "/srv/scripts/deploy.sh whatsapp-mcp"
