@@ -16,15 +16,13 @@ Apply clarity improvements whenever changing this project. Preserve existing
 behavior, tool signatures, defaults, response envelopes, errors, ordering, access
 checks, and deployment settings. Keep unrelated fixes separate from refactoring.
 
-Documentation and comments describe the current contracts, configuration and
-operation. Explain saved sessions and checkpoints when needed to operate them;
-keep iteration history, before/after narratives and change notes in Git or PRs.
+Documentation describes the current contracts, configuration and operation.
+Explain saved sessions and checkpoints when needed to operate them; keep iteration
+history, before/after narratives and change notes in Git or PRs.
 
 Prefer explicit control flow and descriptive names. Avoid nested conditional
-expressions, dense one-liners, and comments that repeat the next statement. Keep
-comments that explain constraints, security boundaries, or protocol details.
-Extract helpers for repeated concrete operations; avoid generic frameworks or
-abstractions used only to shorten code.
+expressions and dense one-liners. Extract helpers for repeated concrete
+operations; avoid generic frameworks or abstractions used only to shorten code.
 
 The Go bridge is one package, organized into `main.go` for startup, `store.go` for
 SQLite storage, `sync.go` for WhatsApp synchronization, `media.go` for media, and
