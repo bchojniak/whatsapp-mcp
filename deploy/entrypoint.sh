@@ -178,13 +178,11 @@ if [[ -n "${TS_AUTHKEY:-}" || -s "/data/tailscale/tailscaled.state" ]]; then
         ts_needs_login="true"
         ts_up_args+=(--force-reauth)
     fi
-    # Avoid re-submitting an auth key when persisted node state is already authenticated with the expected tags.
     if [[ "$ts_needs_login" == "true" && -n "${TS_AUTHKEY:-}" ]]; then
         ts_effective_authkey="${TS_AUTHKEY}"
         if [[ "$ts_effective_authkey" == tskey-client-* && "$ts_effective_authkey" != *"?"* ]]; then
             ts_effective_authkey="${ts_effective_authkey}?ephemeral=false&preauthorized=true"
         fi
-        # Do not print TS_AUTHKEY.
         ts_up_args+=(--auth-key="${ts_effective_authkey}")
     fi
     if ! tailscale --socket=/tmp/tailscaled.sock up "${ts_up_args[@]}"; then

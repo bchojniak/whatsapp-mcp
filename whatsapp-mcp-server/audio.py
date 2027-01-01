@@ -4,23 +4,6 @@ import tempfile
 
 
 def convert_to_opus_ogg(input_file, output_file=None, bitrate="32k", sample_rate=24000):
-    """
-    Convert an audio file to Opus format in an Ogg container.
-
-    Args:
-        input_file (str): Path to the input audio file
-        output_file (str, optional): Path to save the output file. If None, replaces the
-                                    extension of input_file with .ogg
-        bitrate (str, optional): Target bitrate for Opus encoding (default: "32k")
-        sample_rate (int, optional): Sample rate for output (default: 24000)
-
-    Returns:
-        str: Path to the converted file
-
-    Raises:
-        FileNotFoundError: If the input file doesn't exist
-        RuntimeError: If the ffmpeg conversion fails
-    """
     if not os.path.isfile(input_file):
         raise FileNotFoundError(f"Input file not found: {input_file}")
 
@@ -65,21 +48,6 @@ def convert_to_opus_ogg(input_file, output_file=None, bitrate="32k", sample_rate
 
 
 def convert_to_opus_ogg_temp(input_file, bitrate="32k", sample_rate=24000):
-    """
-    Convert an audio file to Opus format in an Ogg container and store in a temporary file.
-
-    Args:
-        input_file (str): Path to the input audio file
-        bitrate (str, optional): Target bitrate for Opus encoding (default: "32k")
-        sample_rate (int, optional): Sample rate for output (default: 24000)
-
-    Returns:
-        str: Path to the temporary file with the converted audio
-
-    Raises:
-        FileNotFoundError: If the input file doesn't exist
-        RuntimeError: If the ffmpeg conversion fails
-    """
     with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as temp_file:
         output_file = temp_file.name
 

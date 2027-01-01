@@ -1,5 +1,3 @@
-"""Keep optional send tools' payloads, conversion and errors stable after cleanup."""
-
 import json
 import sys
 import tempfile

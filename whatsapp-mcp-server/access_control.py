@@ -1,5 +1,3 @@
-"""One authenticated HTTP access boundary for local, Tailscale and tunnel clients."""
-
 import argparse
 import hashlib
 import hmac
@@ -129,7 +127,6 @@ class AccessPolicy:
         return matched
 
     def tunnel_client(self, key):
-        """Require a complete supported read grant; write grants are explicit."""
         client = self.authenticate(key)
         if client is None or not LEGACY_READ_TOOLS <= client.tools:
             raise RuntimeError(
@@ -177,7 +174,6 @@ async def _error(send, status):
 
 
 async def _read_body(receive, send):
-    """Return a bounded body, or None when the request has already ended."""
     body = bytearray()
     while True:
         message = await receive()
@@ -195,7 +191,6 @@ async def _read_body(receive, send):
 
 
 def _filter_tools_list_body(body: bytes, allowed_tools: frozenset[str]) -> bytes:
-    """Filter MCP tools/list JSON responses to tools permitted for the caller."""
     try:
         payload = json.loads(body)
     except (ValueError, TypeError):
@@ -230,8 +225,6 @@ def _replace_content_length(headers, length: int):
 
 
 class ClientKeyMiddleware:
-    """Reject unauthorized requests before they reach MCP or any data tool."""
-
     def __init__(self, app, policy):
         self.app = app
         self.policy = policy

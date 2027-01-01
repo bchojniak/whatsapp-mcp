@@ -1,10 +1,3 @@
-"""Exercise the real worker/MCP in network-isolated Docker with a synthetic bridge.
-
-The backup gate and WhatsApp network process are test fixtures. Their independent
-storage behavior is covered by the backup and Go suites; this checks supervision,
-connection-mode selection, and the real authenticated HTTP server.
-"""
-
 import hashlib
 import json
 import subprocess

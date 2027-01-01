@@ -1,5 +1,3 @@
-"""Offline integration tests with real SQLite; external HTTP/MCP are mocked."""
-
 import os
 import sqlite3
 import sys

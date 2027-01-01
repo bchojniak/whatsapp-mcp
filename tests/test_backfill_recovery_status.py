@@ -1,5 +1,3 @@
-"""Continuous recovery reports expose operational state without private data."""
-
 import sys
 import unittest
 from pathlib import Path

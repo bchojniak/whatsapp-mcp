@@ -1,5 +1,3 @@
-"""Logical chat previews retain real archive locators and page by conversation."""
-
 import sqlite3
 import sys
 import tempfile

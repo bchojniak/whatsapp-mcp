@@ -1,5 +1,3 @@
-"""Resolve contact metadata without changing the bridge's session database."""
-
 import os
 import sqlite3
 import time
@@ -16,7 +14,6 @@ def fold(value):
 
 
 def verified_lid_pairs(rows):
-    """Keep only unambiguous protocol-map pairs, never display-name evidence."""
     phones_by_lid, lids_by_phone = {}, {}
     for lid, phone in rows:
         normalized = []

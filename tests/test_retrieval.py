@@ -1,5 +1,3 @@
-"""Retrieval workflows using the bridge's shipped SQLite schema and migrations."""
-
 import json
 import os
 import re

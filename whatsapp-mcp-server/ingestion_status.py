@@ -1,5 +1,3 @@
-"""Validate operational metadata; never forward queued payloads or raw errors."""
-
 import math
 from datetime import datetime
 

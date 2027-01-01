@@ -1,5 +1,3 @@
-"""History diagnostics stay private, bounded and honest about correlation."""
-
 import sys
 import unittest
 from pathlib import Path

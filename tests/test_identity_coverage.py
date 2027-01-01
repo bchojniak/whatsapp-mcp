@@ -1,5 +1,3 @@
-"""Coverage uses the same conservative logical identities as retrieval."""
-
 import json
 import sqlite3
 import sys

@@ -1,5 +1,3 @@
-"""Deployment sources must resolve from the standalone repository root."""
-
 import json
 import shlex
 import unittest

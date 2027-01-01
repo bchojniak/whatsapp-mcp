@@ -1,5 +1,3 @@
-"""Persist a text-send attempt before network I/O; never retry uncertain attempts."""
-
 import hashlib
 import json
 import os

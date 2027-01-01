@@ -1,5 +1,3 @@
-"""Expose bounded source metadata without download keys or original payloads."""
-
 import json
 
 from logical_messages import prepare_logical_messages

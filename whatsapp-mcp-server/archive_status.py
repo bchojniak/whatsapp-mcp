@@ -1,5 +1,3 @@
-"""Read stored coverage evidence without starting or resuming synchronization."""
-
 import json
 import os
 import re

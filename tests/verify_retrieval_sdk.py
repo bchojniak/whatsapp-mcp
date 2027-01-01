@@ -1,5 +1,3 @@
-"""Exercise the agent workflow through authenticated, real MCP HTTP."""
-
 import hashlib
 import json
 import os

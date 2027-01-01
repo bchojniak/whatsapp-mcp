@@ -1,5 +1,3 @@
-"""Expose bounded history-stage evidence without private protocol references."""
-
 import re
 
 from ingestion_status import ERRORS, operational_date

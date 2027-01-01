@@ -16,7 +16,6 @@ UNTRUSTED_CONTENT_NOTICE = (
 
 
 def require_bounded_int(name: str, value: int, minimum: int, maximum: int) -> int:
-    """Reject invalid or excessive query windows instead of silently widening access."""
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be an integer")
     if value < minimum or value > maximum:
@@ -48,7 +47,6 @@ def _sanitize_untrusted(value: Any) -> Any:
 
 
 def protect_untrusted_result(value: Any) -> dict[str, Any]:
-    """Keep remote content in an explicit data envelope for the calling model."""
     return {
         "security_notice": UNTRUSTED_CONTENT_NOTICE,
         "data": _sanitize_untrusted(value),

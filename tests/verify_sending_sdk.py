@@ -1,5 +1,3 @@
-"""Exercise explicit send grants and duplicate protection through real MCP HTTP."""
-
 import hashlib
 import json
 import os

@@ -1,5 +1,3 @@
-"""Logical identity is conservative, read-only, and independent of content."""
-
 import json
 import re
 import sqlite3

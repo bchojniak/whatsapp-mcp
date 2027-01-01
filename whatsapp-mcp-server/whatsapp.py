@@ -55,7 +55,6 @@ def database_error(error):
 
 @contextmanager
 def messages_connection():
-    """Close read connections and translate SQLite failures at one boundary."""
     connection = None
     try:
         connection = open_messages_db()
@@ -97,7 +96,6 @@ class Chat:
 
     @property
     def is_group(self) -> bool:
-        """Determine if chat is a group based on JID pattern."""
         return self.jid.endswith("@g.us")
 
 
@@ -190,7 +188,6 @@ def get_sender_name(sender_jid: str) -> str:
 
 
 def format_message(message: Message, show_chat_info: bool = True) -> str:
-    """Format a single message while bounding all untrusted text fields."""
     output = ""
     chat_name = truncate_untrusted_text(
         identities.resolve(message.chat_jid, message.chat_name)["name"] or "", 256
@@ -237,7 +234,6 @@ def format_messages_list(messages: List[Message], show_chat_info: bool = True) -
 
 
 def message_media_source(conn, message_id, chat_jid):
-    """Choose a physical media variant, preferring complete retrieval references."""
     columns = {row[1] for row in conn.execute("PRAGMA main.table_info(messages)")}
     filename = "filename" if "filename" in columns else "NULL"
     length = "file_length" if "file_length" in columns else "NULL"
@@ -484,7 +480,6 @@ def get_recent_activity(
     include_groups: bool = True,
     include_from_me: bool = True,
 ):
-    """Return recent messages grouped by active chat within a bounded lookback window."""
     if since:
         cutoff = datetime.fromisoformat(since.replace("Z", "+00:00")).isoformat()
     else:
@@ -586,7 +581,6 @@ def get_message_context(
 def get_message_identity(
     message_id: str, chat_jid: str, limit: int = 50, page: int = 0
 ):
-    """Enumerate safe original source identifiers without exposing payloads or keys."""
     with messages_connection() as conn:
         conn.execute("BEGIN")
         prepare_logical_messages(conn, identities)
@@ -622,7 +616,6 @@ def _prepare_logical_chats(conn):
 
 
 def _read_chats(conn, clause="", params=(), include_last_message=True):
-    """Select the chats first, then one preview each, so cost follows page size."""
     rows = conn.execute(
         "SELECT c.jid, c.name, c.last_message_time, c.canonical_chat_jid "
         "FROM _logical_chats c" + clause,
@@ -665,7 +658,6 @@ def list_chats(
     include_last_message: bool = True,
     sort_by: str = "last_active",
 ) -> List[Chat]:
-    """Get chats matching the specified criteria."""
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
@@ -705,7 +697,6 @@ def list_chats(
 
 
 def search_contacts(query: str) -> List[Contact]:
-    """Accent-insensitive name/phone lookup including mapped LID contacts."""
     with messages_connection() as conn:
         identities.refresh()
         names = dict(identities.names)
@@ -732,13 +723,6 @@ def search_contacts(query: str) -> List[Contact]:
 
 
 def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
-    """Get all chats involving the contact.
-
-    Args:
-        jid: The contact's JID to search for
-        limit: Maximum number of chats to return (default 20)
-        page: Page number for pagination (default 0)
-    """
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
@@ -758,7 +742,6 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
 
 
 def get_last_interaction(jid: str) -> str:
-    """Get most recent message involving the contact."""
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
@@ -785,7 +768,6 @@ def get_last_interaction(jid: str) -> str:
 
 
 def get_chat(chat_jid: str, include_last_message: bool = True) -> Optional[Chat]:
-    """Get chat metadata by JID."""
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
@@ -823,7 +805,6 @@ def _send_response(response) -> Tuple[bool, str]:
 
 
 def _post_send(payload) -> Tuple[bool, str]:
-    """Keep bridge transport and response errors consistent across send tools."""
     try:
         response = requests.post(
             f"{WHATSAPP_API_BASE_URL}/send", json=payload, timeout=30
@@ -847,7 +828,6 @@ def send_message(recipient: str, message: str) -> Tuple[bool, str]:
 
 
 def send_text_message(recipient: str, message: str):
-    """Return bounded send references without forwarding raw bridge errors."""
     try:
         response = requests.post(
             f"{WHATSAPP_API_BASE_URL}/send",
@@ -899,10 +879,6 @@ def send_audio_message(recipient: str, media_path: str) -> Tuple[bool, str]:
 def download_media(
     message_id: str, chat_jid: str
 ) -> tuple[Optional[str], Optional[str]]:
-    """Download media from a message.
-
-    Returns (local_path, error). error is None on success.
-    """
     try:
         url = f"{WHATSAPP_API_BASE_URL}/download"
         payload = {"message_id": message_id, "chat_jid": chat_jid}
@@ -924,7 +900,6 @@ def download_media(
 
 
 def get_sync_status(chat_jid: Optional[str] = None):
-    """Health metadata only. Last message time is not a sync heartbeat."""
     status = {
         "bridge_api_reachable": False,
         "connected": None,

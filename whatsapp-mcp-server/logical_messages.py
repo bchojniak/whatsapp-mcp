@@ -1,10 +1,3 @@
-"""Connection-local logical identity; the bridge's raw archive stays untouched.
-
-The protocol ID alone is not a key. A match additionally needs an unambiguous
-protocol-map chat and author, direction, and exact timestamp. Content is kept
-outside that key so alias copies and edits retain inspectable source variants.
-"""
-
 import hashlib
 import json
 import re
@@ -53,7 +46,6 @@ def _canonical_address(value, lid_to_phone, phone_to_lid):
 
 
 def _instant(value):
-    """Normalize offsets without rounding WhatsApp's subsecond precision."""
     if not isinstance(value, str):
         return None
     match = _INSTANT.fullmatch(value)
@@ -90,13 +82,6 @@ def _prepared(conn):
 
 
 def prepare_logical_messages(conn, identity_index=None, snapshot=None):
-    """Build indexed TEMP membership in SQL, returning the alias revision hash.
-
-    Only small protocol-map dictionaries enter Python memory. Archive rows stay
-    in SQLite; representative selection and membership grouping happen before
-    any caller applies LIMIT. A numeric snapshot excludes later raw arrivals.
-    Calling again with another snapshot explicitly rebuilds membership.
-    """
     if identity_index is None:
         identity_index = identities
     lid_to_phone, phone_to_lid, revision = _alias_snapshot(identity_index)
@@ -221,7 +206,6 @@ def prepare_logical_messages(conn, identity_index=None, snapshot=None):
 
 
 def logical_key(conn, message_id, chat_jid):
-    """Resolve a raw locator without discarding an existing retrieval snapshot."""
     if not _prepared(conn):
         prepare_logical_messages(conn)
     rows = conn.execute(
@@ -394,7 +378,6 @@ def _historical_rows(conn, logical_id, limit, page):
 
 
 def logical_identity(conn, message_id, chat_jid, limit=50, page=0):
-    """Return paginated, allowlisted source locators and content-variant evidence."""
     require_bounded_int("limit", limit, 1, 50)
     require_bounded_int("page", page, 0, 2**31 - 1)
     key = logical_key(conn, message_id, chat_jid)

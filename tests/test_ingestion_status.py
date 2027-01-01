@@ -1,5 +1,3 @@
-"""Operational results must stay bounded and exclude private journal contents."""
-
 import sys
 import unittest
 from pathlib import Path

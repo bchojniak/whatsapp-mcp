@@ -1,5 +1,3 @@
-"""Run separately from stub-based regression tests against the real MCP SDK."""
-
 import asyncio
 import base64
 import os

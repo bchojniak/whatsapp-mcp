@@ -1,5 +1,3 @@
-"""Bounded archive queries, exact context, and resumable search pages."""
-
 import base64
 import hashlib
 import json
@@ -54,7 +52,6 @@ def search_revision(conn, ranked):
 
 
 def metadata_revision(conn, snapshot):
-    """Current metadata fingerprint; retained distinct versions are not a change log."""
     if not conn.execute(
         "SELECT 1 FROM sqlite_master WHERE name='message_metadata' AND type='table'"
     ).fetchone():
@@ -212,7 +209,6 @@ def query_messages(
         boundary = f"({TIME_KEY}, messages.id, messages.chat_jid) < (?, ?, ?)"
         boundary_params = [state["time"], state["id"], state["chat"]]
         if ranked:
-            # BM25 is ascending: lower scores rank first.
             boundary = (
                 f"(matched.match_rank > ? OR (matched.match_rank = ? AND {boundary}))"
             )

@@ -1,5 +1,3 @@
-"""Separate process: exercise authentication and permissions with the real MCP SDK."""
-
 import hashlib
 import json
 import os

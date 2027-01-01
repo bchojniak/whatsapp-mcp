@@ -1,5 +1,3 @@
-"""Offline onboarding checks use synthetic keys and mock Railway transport."""
-
 import http.client
 import json
 import os

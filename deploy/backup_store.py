@@ -24,7 +24,7 @@ MANIFEST_VERSION = 1
 
 
 class BackupFailure(Exception):
-    """Only this fixed, nonsecret category is safe to put in startup logs."""
+    pass
 
 
 def _fail(category: str) -> None:
@@ -73,7 +73,6 @@ def _create_file(path: Path, contents: bytes = b"") -> None:
 
 @contextlib.contextmanager
 def store_lock(store: Path):
-    """The same open file description stays locked across exec of the bridge."""
     _private_directory(store, create=True)
     descriptor = os.open(
         store / ".bridge-start.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600
@@ -306,7 +305,6 @@ def _pending_retention_migration_reserve_bytes(source: Path, details: dict) -> i
 
 
 def prepare_backups(store: Path, *, require_existing: bool = False) -> list[dict]:
-    """Caller must hold store_lock until the bridge stops, not just this function."""
     if require_existing and any(not (store / name).exists() for name in DATABASE_NAMES):
         _fail("required_source_database_missing")
     root = store / ".startup-backups"
