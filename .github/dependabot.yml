@@ -1,0 +1,25 @@
+# One pull request a month with every compatible update. Major versions are left out, because they can need code changes.
+version: 2
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+updates:
+  - package-ecosystem: uv
+    directories: ["/whatsapp-mcp-server"]
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: gomod
+    directories: ["/whatsapp-bridge"]
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

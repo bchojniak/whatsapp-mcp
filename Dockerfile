@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.26.5-bookworm AS bridge-build
+FROM golang:1.26.12-bookworm AS bridge-build
 WORKDIR /src/whatsapp-bridge
 COPY whatsapp-bridge/go.mod whatsapp-bridge/go.sum ./
 RUN go mod download

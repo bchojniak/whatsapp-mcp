@@ -45,7 +45,7 @@ jobs:
         run: python tests/verify_worker.py whatsapp-mcp:ci
       - name: Run Go checks in the exact build toolchain
         run: |
-          docker run --rm -v "$PWD/whatsapp-bridge:/src" -w /src golang:1.26.5-bookworm sh -c 'go test -tags sqlite_fts5 ./... && go vet -tags sqlite_fts5 ./...'
+          docker run --rm -v "$PWD/whatsapp-bridge:/src" -w /src golang:1.26.12-bookworm sh -c 'go test -tags sqlite_fts5 ./... && go vet -tags sqlite_fts5 ./...'
 
   secrets:
     runs-on: ubuntu-24.04
