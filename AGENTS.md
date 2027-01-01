@@ -8,7 +8,7 @@ its own account, `.access` files, session, and runtime volume. Do not infer
 credentials or deployment IDs from another installation. Docker Compose and
 Railway are optional hosts for the worker image. `docs/INSTALLATION.md` and
 `RAILWAY.md` describe the Railway host. This repository still builds from the
-root Dockerfile, and the existing deploy-on-push workflow stays as it is.
+root Dockerfile. The owner's server deploys each commit on `main` that passes CI.
 Verify actual authenticated MCP calls through the intended client and report
 history gaps before declaring installation complete.
 
