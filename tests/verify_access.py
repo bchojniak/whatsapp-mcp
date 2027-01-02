@@ -48,7 +48,7 @@ with patch.dict(
         response = rpc("tools/list")
         assert response.status_code == 200, response.text
         names = {tool["name"] for tool in response.json()["result"]["tools"]}
-        assert len(names) == 10 and "download_media" in names and "get_recent_activity" in names
+        assert len(names) == 9 and "download_media" in names and "get_recent_activity" in names
         assert not {"send_message", "send_file", "send_audio_message"} & names
         restricted_list = rpc("tools/list", auth={**headers, KEY_HEADER: restricted})
         assert restricted_list.status_code == 200, restricted_list.text

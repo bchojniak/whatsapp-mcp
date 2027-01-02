@@ -17,7 +17,6 @@ READ_TOOLS = frozenset(
         "list_messages",
         "list_chats",
         "get_chat",
-        "get_direct_chat_by_contact",
         "get_message_context",
         "get_message_identity",
         "get_recent_activity",
@@ -26,7 +25,9 @@ READ_TOOLS = frozenset(
     }
 )
 # Names that existing client policies still list. They are accepted and grant nothing.
-RETIRED_TOOLS = frozenset({"get_contact_chats", "get_last_interaction"})
+RETIRED_TOOLS = frozenset(
+    {"get_contact_chats", "get_direct_chat_by_contact", "get_last_interaction"}
+)
 LEGACY_READ_TOOLS = READ_TOOLS - {"get_message_identity", "get_recent_activity"}
 WRITE_TOOLS = frozenset({"send_message"})
 ALL_TOOLS = READ_TOOLS | WRITE_TOOLS

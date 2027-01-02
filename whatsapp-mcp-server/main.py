@@ -262,17 +262,6 @@ def get_chat(chat_jid: str, include_last_message: bool = True) -> Dict[str, Any]
 
 
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
-def get_direct_chat_by_contact(sender_phone_number: str) -> Dict[str, Any]:
-    """Being retired: use get_chat, which also takes a phone number.
-    
-    Args:
-        sender_phone_number: The phone number to search for
-    """  # fmt: skip
-    chat = whatsapp_get_chat(sender_phone_number)
-    return protect_untrusted_result(chat)
-
-
-@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def get_message_context(
     message_id: str,
     before: int = 5,

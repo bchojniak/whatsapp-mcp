@@ -52,7 +52,7 @@ try:
                 },
             )
             tools = {tool["name"]: tool for tool in rpc("tools/list", {})["tools"]}
-            assert len(tools) == 10
+            assert len(tools) == 9
             properties = tools["list_messages"]["inputSchema"]["properties"]
             assert properties["response_format"]["enum"] == ["text", "structured"]
             assert properties["query_mode"]["enum"] == ["substring", "full_text"]
