@@ -748,11 +748,9 @@ def list_chats(
             )
             placeholders = ",".join("?" for _ in addresses)
             filters.append(
-                f"(c.canonical_chat_jid IN ({placeholders}) OR EXISTS "
-                "(SELECT 1 FROM logical_messages participant "
-                "WHERE COALESCE(participant.canonical_chat_jid,participant.chat_jid)="
-                "c.canonical_chat_jid AND COALESCE(participant.canonical_sender,"
-                f"participant.sender) IN ({placeholders})))"
+                f"(c.canonical_chat_jid IN ({placeholders}) OR c.canonical_chat_jid IN "
+                "(SELECT COALESCE(canonical_chat_jid,chat_jid) FROM logical_messages "
+                f"WHERE COALESCE(canonical_sender,sender) IN ({placeholders})))"
             )
             params.extend([*addresses, *addresses])
         order_by = (

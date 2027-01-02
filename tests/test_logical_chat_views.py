@@ -161,6 +161,37 @@ class LogicalChatViewTests(unittest.TestCase):
 
         self.assertLess(work(1) * 3, work(300))
 
+    def test_chats_of_a_person_read_the_messages_once(self):
+        def work(chats):
+            with sqlite3.connect(self.path) as conn:
+                for i in range(chats):
+                    jid = f"{chats}000{i:04}@g.us"
+                    conn.execute("INSERT INTO chats VALUES(?,?,?)", (jid, "G", TIME))
+                    conn.execute(
+                        "INSERT INTO messages VALUES(?,?,?,?,?,?,?)",
+                        (f"{chats}-{i}", jid, "18880000000", "hi", TIME, 0, None),
+                    )
+            steps = 0
+
+            def count():
+                nonlocal steps
+                steps += 1
+
+            connect = wa.open_messages_db
+
+            def counted():
+                conn = connect()
+                conn.set_progress_handler(count, 1000)
+                return conn
+
+            with patch.object(wa, "open_messages_db", counted):
+                found = wa.list_chats(contact=PHONE, include_last_message=False)
+            self.assertEqual(len(found["chats"]), 2)
+            return steps
+
+        small = work(200)
+        self.assertLess(work(1400), small * 16)
+
     def test_alias_replay_does_not_change_timestamp_tie_winner(self):
         self.add_message("a", content="first", timestamp=TIME)
         chats = wa.list_chats()["chats"]
