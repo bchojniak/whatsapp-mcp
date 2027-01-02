@@ -6,11 +6,18 @@ from pathlib import Path
 
 
 def fold(value):
+    if value.isascii():
+        return value.lower()
     return "".join(
         c
         for c in unicodedata.normalize("NFKD", value.casefold())
         if not unicodedata.combining(c)
     )
+
+
+def add_fold(conn):
+    """Let SQL compare texts without accents or case, as wa_fold(text)."""
+    conn.create_function("wa_fold", 1, lambda text: fold(text or ""), deterministic=True)
 
 
 def verified_lid_pairs(rows):
@@ -104,6 +111,13 @@ class IdentityIndex:
             if conn is not None:
                 conn.close()
 
+    def _ambiguous(self, number):
+        """One person's phone and another one's LID can be the same number."""
+        return (
+            number in self.phone_to_lid
+            and self.lid_to_phone.get(number, number) != number
+        )
+
     def aliases(self, value):
         self.refresh()
         if value.endswith("@g.us"):
@@ -114,22 +128,19 @@ class IdentityIndex:
         if value.endswith("@lid"):
             lid, phone = bare, self.lid_to_phone.get(bare)
         elif "@" not in value:
-            if (
-                bare in self.lid_to_phone
-                and bare in self.phone_to_lid
-                and self.lid_to_phone[bare] != bare
-            ):
+            if self._ambiguous(bare):
                 return [value]
             lid = bare if bare in self.lid_to_phone else self.phone_to_lid.get(bare)
             phone = self.lid_to_phone.get(bare, bare)
         else:
             phone, lid = bare, self.phone_to_lid.get(bare)
-        result = {value, bare}
+        result = {value}
         if phone:
-            result.update((phone, phone + "@s.whatsapp.net"))
+            result.add(phone + "@s.whatsapp.net")
         if lid:
-            result.update((lid, lid + "@lid"))
-        return sorted(result)
+            result.add(lid + "@lid")
+        numbers = {number for number in (bare, phone, lid) if number}
+        return sorted(result | {n for n in numbers if not self._ambiguous(n)})
 
     def resolve(self, jid, fallback=None):
         aliases = self.aliases(jid)
@@ -139,12 +150,7 @@ class IdentityIndex:
             phone = self.lid_to_phone.get(bare)
         elif "@" in jid and not jid.endswith("@s.whatsapp.net"):
             phone = None
-        elif (
-            "@" not in jid
-            and bare in self.lid_to_phone
-            and bare in self.phone_to_lid
-            and self.lid_to_phone[bare] != bare
-        ):
+        elif "@" not in jid and self._ambiguous(bare):
             phone = None
         else:
             phone = bare

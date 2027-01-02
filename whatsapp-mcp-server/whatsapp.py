@@ -2,6 +2,7 @@ import json
 import logging
 import mimetypes
 import os.path
+import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -13,7 +14,7 @@ import audio
 import requests
 from archive_status import archive_coverage
 from history_diagnostics import history_diagnostics
-from identity import fold, identities
+from identity import add_fold, fold, identities
 from ingestion_status import ingestion_status
 from logical_messages import logical_identity, prepare_logical_messages
 from message_metadata import public_media_metadata, public_message_metadata
@@ -68,7 +69,7 @@ def messages_connection():
 
 def resolve_chat(chat):
     if chat and not chat.is_group:
-        chat.name = identities.resolve(chat.jid, chat.name)["name"]
+        chat.name = identities.resolve(chat.chat_jid, chat.name)["name"]
     return chat
 
 
@@ -87,7 +88,7 @@ class Message:
 
 @dataclass
 class Chat:
-    jid: str
+    chat_jid: str
     name: Optional[str]
     last_message_time: Optional[datetime]
     last_message: Optional[str] = None
@@ -96,7 +97,7 @@ class Chat:
 
     @property
     def is_group(self) -> bool:
-        return self.jid.endswith("@g.us")
+        return self.chat_jid.endswith("@g.us")
 
 
 @dataclass
@@ -136,9 +137,6 @@ def _message_from_row(row, conn=None) -> Message:
     )
     if conn is not None:
         message.metadata = public_message_metadata(conn, message.id, message.chat_jid)
-        message.metadata["identity"] = logical_identity(
-            conn, message.id, message.chat_jid, limit=3
-        )
         if message.media_type:
             media_source = message_media_source(conn, message.id, message.chat_jid)
             if media_source:
@@ -157,7 +155,7 @@ def _chat_from_row(row) -> Chat:
     jid, name, last_message_time, last_message, last_sender, last_is_from_me = row
     return resolve_chat(
         Chat(
-            jid=jid,
+            chat_jid=jid,
             name=name,
             last_message_time=datetime.fromisoformat(last_message_time)
             if last_message_time
@@ -298,7 +296,6 @@ def _message_record(conn, message, sender_names):
         "content_truncated": len(message.content or "") > MAX_MESSAGE_CHARS,
     }
     record.update(public_message_metadata(conn, message.id, message.chat_jid))
-    record["identity"] = logical_identity(conn, message.id, message.chat_jid, limit=3)
     media_source = message_media_source(conn, message.id, message.chat_jid)
     if media_source:
         source_id, source_jid, media_type, filename, length = media_source
@@ -321,8 +318,6 @@ def _structured_messages(
     rows,
     has_more,
     template,
-    database_path,
-    chat_aliases,
     include_context,
     context_before,
     context_after,
@@ -375,9 +370,6 @@ def _structured_messages(
         if has_more and returned_rows
         else None,
         "truncated": truncated,
-        "coverage": archive_coverage(
-            conn, database_path, chat_aliases, identity_index=identities
-        ),
     }
 
 
@@ -392,7 +384,7 @@ def list_messages(
     include_context: bool = True,
     context_before: int = 1,
     context_after: int = 1,
-    response_format: str = "text",
+    response_format: str = "structured",
     query_mode: str = "substring",
     cursor: Optional[str] = None,
     media_type: Optional[str] = None,
@@ -419,12 +411,12 @@ def list_messages(
         )
     if cursor and (page != 0 or response_format != "structured"):
         raise ValueError("Use cursor with response_format='structured' and page=0")
-    sender_aliases = (
-        identities.aliases(sender_phone_number) if sender_phone_number else None
-    )
-    chat_aliases = identities.aliases(chat_jid) if chat_jid else None
     with messages_connection() as conn:
         conn.execute("BEGIN")
+        sender_aliases = sender_phone_number and identities.aliases(
+            find_address(conn, sender_phone_number, people=True)
+        )
+        chat_aliases = chat_jid and identities.aliases(find_address(conn, chat_jid))
         rows, has_more, template = query_messages(
             conn,
             after=after,
@@ -445,8 +437,6 @@ def list_messages(
                 rows,
                 has_more,
                 template,
-                MESSAGES_DB_PATH,
-                chat_aliases,
                 include_context,
                 context_before,
                 context_after,
@@ -554,9 +544,6 @@ def get_recent_activity(
             "active_chats": active_chats,
             "total_active_chats": len(counts),
             "truncated": truncated,
-            "coverage": archive_coverage(
-                conn, MESSAGES_DB_PATH, None, identity_index=identities
-            ),
         }
 
 
@@ -585,6 +572,77 @@ def get_message_identity(
         conn.execute("BEGIN")
         prepare_logical_messages(conn, identities)
         return logical_identity(conn, message_id, chat_jid, limit=limit, page=page)
+
+
+def find_address(conn, value: str, people: bool = False) -> str:
+    """The id of a stored chat, or of a person, given by id, phone number or exact name."""
+    value = value.strip()
+    identities.refresh()
+    known = {}  # Every id of one chat or person together: (the stored id, its names)
+
+    def add(jid, name):
+        family = tuple(identities.aliases(jid))
+        known.setdefault(family, (jid, []))[1].append(name or "")
+
+    for jid, name in conn.execute("SELECT jid, name FROM chats ORDER BY rowid"):
+        if not people or jid.endswith(("@lid", "@s.whatsapp.net")):
+            add(jid, name)
+    for jid, name in list(identities.names.items()):
+        if people or tuple(identities.aliases(jid)) in known:
+            add(jid, name)
+
+    kind = "contact" if people else "chat"
+    finder = "search_contacts" if people else "list_chats"
+    number = re.sub(r"[\s().+-]", "", value)
+    if "@" not in value and not (number.isascii() and number.isdecimal()):
+        return _address_by_name(list(known.values()), value, kind, finder)
+
+    candidates = [value] if "@" in value else [number + "@s.whatsapp.net"]
+    # A bare number is a phone first, and a LID only when it is nobody's phone.
+    if "@" not in value and number in identities.lid_to_phone:
+        if number not in identities.phone_to_lid:
+            candidates.append(number + "@lid")
+    for candidate in candidates:
+        family = tuple(identities.aliases(candidate))
+        if family in known:
+            return known[family][0]
+    if people:
+        for candidate in candidates:
+            aliases = identities.aliases(candidate)
+            if conn.execute(
+                "SELECT 1 FROM messages WHERE sender IN ("
+                + ",".join("?" for _ in aliases)
+                + ") LIMIT 1",
+                aliases,
+            ).fetchone():
+                return candidate
+    raise ValueError(
+        f"There is no stored {kind} with the id or number '{value}'. "
+        f"{finder} finds one by part of the name."
+    )
+
+
+def _address_by_name(known, value, kind, finder):
+    def listed(entries):
+        return ", ".join(
+            f"'{truncate_untrusted_text(identities.resolve(jid, names[0])['name'] or '', 60)}' ({jid})"
+            for jid, names in entries[:10]
+        )
+
+    needle = fold(value)
+    exact = [entry for entry in known if needle and needle in map(fold, entry[1])]
+    if len(exact) == 1:
+        return exact[0][0]
+    if exact:
+        raise ValueError(
+            f"{len(exact)} {kind}s are called '{value}'. Send the id of one: {listed(exact)}"
+        )
+    similar = [entry for entry in known if needle and needle in fold(" ".join(entry[1]))]
+    raise ValueError(
+        f"There is no {kind} called exactly '{value}'. "
+        + (f"Some have it in the name: {listed(similar)}. " if similar else "")
+        + f"{finder} finds one by part of the name."
+    )
 
 
 def _prepare_logical_chats(conn):
@@ -653,20 +711,18 @@ def _contact_addresses(conn, jid):
 
 def list_chats(
     query: Optional[str] = None,
+    contact: Optional[str] = None,
     limit: int = 20,
     page: int = 0,
     include_last_message: bool = True,
     sort_by: str = "last_active",
-) -> List[Chat]:
+) -> dict:
     with messages_connection() as conn:
         conn.execute("BEGIN")
         _prepare_logical_chats(conn)
-        clause = ""
-        params = []
+        filters, params = [], []
         if query:
-            conn.create_function(
-                "wa_fold", 1, lambda value: fold(value or ""), deterministic=True
-            )
+            add_fold(conn)
             names = dict(identities.names)
             for lid, phone in identities.lid_to_phone.items():
                 names.setdefault(lid + "@lid", "")
@@ -680,20 +736,35 @@ def list_chats(
             if aliases:
                 matches += " OR member.jid IN (" + ",".join("?" for _ in aliases) + ")"
                 params.extend(sorted(aliases))
-            clause = (
-                " WHERE EXISTS (SELECT 1 FROM _logical_chat_members member "
+            filters.append(
+                "EXISTS (SELECT 1 FROM _logical_chat_members member "
                 "WHERE member.canonical_chat_jid=c.canonical_chat_jid AND "
                 + matches
                 + "))"
             )
+        if contact:
+            addresses = _contact_addresses(
+                conn, find_address(conn, contact, people=True)
+            )
+            placeholders = ",".join("?" for _ in addresses)
+            filters.append(
+                f"(c.canonical_chat_jid IN ({placeholders}) OR EXISTS "
+                "(SELECT 1 FROM logical_messages participant "
+                "WHERE COALESCE(participant.canonical_chat_jid,participant.chat_jid)="
+                "c.canonical_chat_jid AND COALESCE(participant.canonical_sender,"
+                f"participant.sender) IN ({placeholders})))"
+            )
+            params.extend([*addresses, *addresses])
         order_by = (
             "julianday(c.last_message_time) DESC"
             if sort_by == "last_active"
             else "c.name"
         )
+        clause = " WHERE " + " AND ".join(filters) if filters else ""
         clause += f" ORDER BY {order_by}, c.jid LIMIT ? OFFSET ?"
-        params.extend([limit, page * limit])
-        return _read_chats(conn, clause, params, include_last_message)
+        params.extend([limit + 1, page * limit])
+        chats = _read_chats(conn, clause, params, include_last_message)
+        return {"chats": chats[:limit], "has_more": len(chats) > limit}
 
 
 def search_contacts(query: str) -> List[Contact]:
@@ -722,79 +793,17 @@ def search_contacts(query: str) -> List[Contact]:
         return result
 
 
-def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
+def get_chat(chat_jid: str, include_last_message: bool = True) -> Chat:
     with messages_connection() as conn:
         conn.execute("BEGIN")
+        jid = find_address(conn, chat_jid)
         _prepare_logical_chats(conn)
-        addresses = _contact_addresses(conn, jid)
-        placeholders = ",".join("?" for _ in addresses)
-        clause = (
-            f" WHERE c.canonical_chat_jid IN ({placeholders}) OR EXISTS "
-            "(SELECT 1 FROM logical_messages participant "
-            "WHERE COALESCE(participant.canonical_chat_jid,participant.chat_jid)="
-            "c.canonical_chat_jid AND "
-            f"COALESCE(participant.canonical_sender,participant.sender) IN ({placeholders}))"
-            " ORDER BY julianday(c.last_message_time) DESC, c.jid LIMIT ? OFFSET ?"
-        )
         return _read_chats(
-            conn, clause, (*addresses, *addresses, limit, page * limit)
-        )
-
-
-def get_last_interaction(jid: str) -> str:
-    with messages_connection() as conn:
-        conn.execute("BEGIN")
-        _prepare_logical_chats(conn)
-        addresses = _contact_addresses(conn, jid)
-        placeholders = ",".join("?" for _ in addresses)
-        row = conn.execute(
-            "SELECT m.timestamp, m.sender, c.name, m.content, m.is_from_me, "
-            "m.chat_jid, m.id, m.media_type FROM logical_messages m "
-            "JOIN _logical_chats c ON "
-            "COALESCE(m.canonical_chat_jid,m.chat_jid)=c.canonical_chat_jid "
-            f"WHERE COALESCE(m.canonical_sender,m.sender) IN ({placeholders}) "
-            f"OR c.canonical_chat_jid IN ({placeholders}) "
-            "ORDER BY julianday(m.timestamp) DESC, m.rowid DESC LIMIT 1",
-            (*addresses, *addresses),
-        ).fetchone()
-        if not row:
-            return None
-        message = _message_from_row(row)
-        if message.media_type:
-            source = message_media_source(conn, message.id, message.chat_jid)
-            if source:
-                message.id, message.chat_jid, message.media_type = source[:3]
-        return format_message(message)
-
-
-def get_chat(chat_jid: str, include_last_message: bool = True) -> Optional[Chat]:
-    with messages_connection() as conn:
-        conn.execute("BEGIN")
-        _prepare_logical_chats(conn)
-        chats = _read_chats(
             conn,
             " WHERE c.canonical_chat_jid=COALESCE(_wa_canonical_address(?),?)",
-            (chat_jid, chat_jid),
+            (jid, jid),
             include_last_message,
-        )
-        return chats[0] if chats else None
-
-
-def get_direct_chat_by_contact(sender_phone_number: str) -> Optional[Chat]:
-    if "@" not in sender_phone_number:
-        chat = get_chat(sender_phone_number + "@s.whatsapp.net")
-        if chat:
-            return chat
-        identities.refresh()
-        if (
-            sender_phone_number in identities.lid_to_phone
-            and sender_phone_number not in identities.phone_to_lid
-        ):
-            return get_chat(sender_phone_number + "@lid")
-        return None
-    if sender_phone_number.endswith(("@lid", "@s.whatsapp.net")):
-        return get_chat(sender_phone_number)
-    return None
+        )[0]
 
 
 def _send_response(response) -> Tuple[bool, str]:
@@ -969,7 +978,7 @@ def get_sync_status(chat_jid: Optional[str] = None):
         status["archive"] = archive_coverage(
             conn,
             MESSAGES_DB_PATH,
-            identities.aliases(chat_jid) if chat_jid else None,
+            identities.aliases(find_address(conn, chat_jid)) if chat_jid else None,
             identity_index=identities,
         )
         status["full_text_search_available"] = bool(

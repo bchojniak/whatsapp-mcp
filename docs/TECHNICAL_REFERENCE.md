@@ -33,19 +33,23 @@ the MCP SDK when it is not installed; these are not a production transport test.
 
 ## Agent retrieval
 
-The server exposes eleven read tools and optional, explicitly granted
+The server exposes nine read tools and optional, explicitly granted
 [text sending](SENDING.md). `get_message_identity` enumerates original
 source identifiers; each client policy controls which tools can execute. For agent
-workflows, call `list_messages(response_format="structured")`: results separate
+workflows, call `list_messages`: results separate
 matches from deduplicated context, include exact `message_id`/`chat_jid` references,
-and expose `has_more`, `next_cursor`, text truncation and stored-history coverage.
+and expose `has_more`, `next_cursor` and text truncation. Stored-history coverage is
+in `get_sync_status`, and source identifiers only in `get_message_identity`.
+A chat or sender filter takes an id, a phone number or an exact name. An unknown one
+is an error that says what to send, never an empty result.
 Copy both references into `get_message_context` or `download_media`. Context lookup
 without a chat rejects ambiguous IDs. Equal timestamps use a stable ID ordering;
 this does not assert an original send order within the same second.
 
 Use `query_mode="full_text"` for ranked, accent-insensitive word and filename
 search. All supplied words must match, in any order; this is not semantic search
-or transcription/OCR. The defaults are `query_mode="substring"` and a text response.
+or transcription/OCR. The default, `query_mode="substring"`, finds a literal stretch
+of text, also ignoring accents and case. `response_format="text"` returns plain lines.
 Chat search also uses enriched, accent-insensitive contact names; chat filters expand exact known phone/LID aliases without rewriting
 stored identities. Physical alias rows are retained rather than silently merged.
 

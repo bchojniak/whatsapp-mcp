@@ -30,7 +30,7 @@ async def verify():
             import main
 
             names = {tool.name for tool in await main.mcp.list_tools()}
-            assert len(names) == 12, names
+            assert len(names) == 10, names
             assert {"download_media", "get_sync_status"} <= names
             assert not {"send_message", "send_file", "send_audio_message"} & names
             for name, raw, expected in [
@@ -48,7 +48,7 @@ async def verify():
                 serialized = result.model_dump_json()
                 assert base64.b64encode(raw).decode() in serialized
     print(
-        "Real MCP SDK: 12 read tools; all 3 send tools absent; image/resource serialization passed."
+        "Real MCP SDK: 10 read tools; all 3 send tools absent; image/resource serialization passed."
     )
 
 

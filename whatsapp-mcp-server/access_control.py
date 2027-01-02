@@ -18,8 +18,6 @@ READ_TOOLS = frozenset(
         "list_chats",
         "get_chat",
         "get_direct_chat_by_contact",
-        "get_contact_chats",
-        "get_last_interaction",
         "get_message_context",
         "get_message_identity",
         "get_recent_activity",
@@ -27,6 +25,8 @@ READ_TOOLS = frozenset(
         "get_sync_status",
     }
 )
+# Names that existing client policies still list. They are accepted and grant nothing.
+RETIRED_TOOLS = frozenset({"get_contact_chats", "get_last_interaction"})
 LEGACY_READ_TOOLS = READ_TOOLS - {"get_message_identity", "get_recent_activity"}
 WRITE_TOOLS = frozenset({"send_message"})
 ALL_TOOLS = READ_TOOLS | WRITE_TOOLS
@@ -99,14 +99,15 @@ class AccessPolicy:
                 if type(enabled) is not bool or not isinstance(tools, list):
                     raise ValueError()
                 if not all(
-                    isinstance(tool, str) and tool in ALL_TOOLS for tool in tools
+                    isinstance(tool, str) and tool in ALL_TOOLS | RETIRED_TOOLS
+                    for tool in tools
                 ):
                     raise ValueError()
                 if digest in digests:
                     raise ValueError()
                 digests.add(digest)
                 clients.append(
-                    Client(name, bytes.fromhex(digest), enabled, frozenset(tools))
+                    Client(name, bytes.fromhex(digest), enabled, ALL_TOOLS & set(tools))
                 )
             if not any(client.enabled for client in clients):
                 raise ValueError()

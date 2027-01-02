@@ -52,7 +52,7 @@ try:
                 },
             )
             tools = {tool["name"]: tool for tool in rpc("tools/list", {})["tools"]}
-            assert len(tools) == 12
+            assert len(tools) == 10
             properties = tools["list_messages"]["inputSchema"]["properties"]
             assert properties["response_format"]["enum"] == ["text", "structured"]
             assert properties["query_mode"]["enum"] == ["substring", "full_text"]
@@ -127,8 +127,8 @@ try:
             )["structuredContent"]["result"]["data"]
             assert identity_result["source_identifiers_total"] == 2
             assert len(identity_result["source_identifiers"]) == 2
-            assert data["coverage"]["stored_messages"] == 3
-            assert data["coverage"]["raw_source_rows"] == 4
+            assert sync["archive"]["stored_messages"] == 3
+            assert sync["archive"]["raw_source_rows"] == 4
             context = rpc(
                 "tools/call",
                 {

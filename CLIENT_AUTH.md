@@ -59,7 +59,8 @@ the tunnel. `true` explicitly requires it. Invalid values fail startup.
 
 Missing or invalid client policy prevents startup in every mode, including when
 the tunnel is disabled. When enabled, the tunnel key must match a client with the full
-eleven-tool read grant or the supported ten-tool grant described below; an
+nine-tool read grant or the same grant without `get_message_identity` and
+`get_recent_activity`; an
 explicit text-send grant may accompany either. Validation
 runs before the WhatsApp bridge starts; there is no unauthenticated fallback.
 
@@ -101,8 +102,9 @@ at the same time. Revocation leaves other client entries enabled. The utility
 rejects revoking the final enabled client. It changes local files only; it never
 automatically uploads secrets or changes Railway.
 
-`tools` is an optional allowlist in each registry entry; omitted means all eleven
-read tools. Discovery shows eleven read tools and, with read-only mode disabled,
+`tools` is an optional allowlist in each registry entry; omitted means all nine
+read tools. A list may still have the names of retired tools, which grant nothing.
+Discovery shows nine read tools and, with read-only mode disabled,
 `send_message`. The allowlist is enforced before each tool executes. Sending
 requires an explicit `send_message` grant and `WHATSAPP_MCP_READ_ONLY=false`.
 See [text sending](docs/SENDING.md) for setup and retry behavior.

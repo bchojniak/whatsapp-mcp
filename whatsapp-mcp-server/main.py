@@ -42,15 +42,6 @@ from whatsapp import (
     get_chat as whatsapp_get_chat,
 )
 from whatsapp import (
-    get_contact_chats as whatsapp_get_contact_chats,
-)
-from whatsapp import (
-    get_direct_chat_by_contact as whatsapp_get_direct_chat_by_contact,
-)
-from whatsapp import (
-    get_last_interaction as whatsapp_get_last_interaction,
-)
-from whatsapp import (
     get_message_context as whatsapp_get_message_context,
 )
 from whatsapp import (
@@ -154,7 +145,7 @@ def list_messages(
     include_context: bool = True,
     context_before: int = 1,
     context_after: int = 1,
-    response_format: Literal["text", "structured"] = "text",
+    response_format: Literal["text", "structured"] = "structured",
     query_mode: Literal["substring", "full_text"] = "substring",
     cursor: Optional[str] = None,
     media_type: Optional[
@@ -173,28 +164,26 @@ def list_messages(
     ] = None,
 ) -> Dict[str, Any]:
     """Search stored WhatsApp messages, or read a conversation by chat/date.
-    Prefer response_format='structured' for exact message references, matched hits,
-    deduplicated context, coverage, truncation flags and next_cursor. Copy both
-    message_id and chat_jid into get_message_context or download_media.
-    identity lists original source identifiers; get_message_identity enumerates all sources.
-    Use query_mode='full_text' for ranked, accent-insensitive word/filename search;
-    words may appear in any order. This is not semantic search. The default
-    substring mode preserves literal phrase/LIKE matching in message text.
-    Example: query='joao orçamento', query_mode='full_text', response_format='structured'.
-    Empty results only describe the stored archive; older history may be missing.
+    The newest come first: limit=1 with a chat or a sender gives the last message.
+    Copy both message_id and chat_jid into get_message_context or download_media.
+    query ignores accents and case. By default it finds that exact stretch of text;
+    query_mode='full_text' ranks messages and file names that have all the words, in
+    any order. Neither is semantic search: try other words when nothing is found.
+    An empty answer only describes the stored archive; older history may be missing,
+    and get_sync_status tells how far it goes.
     
     Args:
         after: Exclusive ISO-8601 boundary; include timezone (e.g. 2026-10-01T00:00:00-03:00)
         before: Exclusive ISO-8601 boundary; include timezone
-        sender_phone_number: Optional phone number to filter messages by sender
-        chat_jid: Optional chat JID to filter messages by chat
+        sender_phone_number: Only from this person: phone number, id or exact name
+        chat_jid: Only in this chat: id, phone number or exact name
         query: Optional search term to filter messages by content
         limit: Maximum number of messages to return (default 20)
         page: Page number for pagination (default 0)
         include_context: Whether to include messages before and after matches (default True)
         context_before: Number of messages to include before each match (default 1)
         context_after: Number of messages to include after each match (default 1)
-        response_format: text for readable messages; structured for message fields
+        response_format: structured (default), or text for plain lines without ids or cursor
         query_mode: substring or ranked full_text (1–16 words, at most 256 characters)
         cursor: Copy next_cursor from a structured result; keep filters and page=0.
                 If the archive changes, restart without cursor rather than risk omissions.
@@ -230,26 +219,28 @@ def list_messages(
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def list_chats(
     query: Optional[str] = None,
+    contact: Optional[str] = None,
     limit: int = 20,
     page: int = 0,
     include_last_message: bool = True,
-    sort_by: str = "last_active",
+    sort_by: Literal["last_active", "name"] = "last_active",
 ) -> Dict[str, Any]:
-    """Get WhatsApp chats matching specified criteria.
+    """Find WhatsApp chats by part of the name, or all the ones a person takes part in.
+    When has_more is true, ask for the next page.
     
     Args:
-        query: Optional search term to filter chats by name or JID
+        query: Part of the chat's name or id. Accents and case do not matter
+        contact: Only the direct chat and the groups where this person wrote: phone number, id or exact name
         limit: Maximum number of chats to return (default 20)
         page: Page number for pagination (default 0)
         include_last_message: Whether to include the last message in each chat (default True)
-        sort_by: Field to sort results by, either "last_active" or "name" (default "last_active")
+        sort_by: last_active (default) or name
     """  # fmt: skip
     limit = require_bounded_int("limit", limit, 1, MAX_RESULTS_PER_CALL)
     page = require_bounded_int("page", page, 0, MAX_PAGE)
-    if sort_by not in {"last_active", "name"}:
-        raise ValueError("sort_by must be either 'last_active' or 'name'")
     chats = whatsapp_list_chats(
         query=query,
+        contact=contact,
         limit=limit,
         page=page,
         include_last_message=include_last_message,
@@ -260,10 +251,10 @@ def list_chats(
 
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def get_chat(chat_jid: str, include_last_message: bool = True) -> Dict[str, Any]:
-    """Get WhatsApp chat metadata by JID.
+    """Get one WhatsApp chat: its id, name and last message.
     
     Args:
-        chat_jid: The JID of the chat to retrieve
+        chat_jid: The chat's id, a person's phone number with country code, or the exact name
         include_last_message: Whether to include the last message (default True)
     """  # fmt: skip
     chat = whatsapp_get_chat(chat_jid, include_last_message)
@@ -272,39 +263,13 @@ def get_chat(chat_jid: str, include_last_message: bool = True) -> Dict[str, Any]
 
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def get_direct_chat_by_contact(sender_phone_number: str) -> Dict[str, Any]:
-    """Get WhatsApp chat metadata by sender phone number.
+    """Being retired: use get_chat, which also takes a phone number.
     
     Args:
         sender_phone_number: The phone number to search for
     """  # fmt: skip
-    chat = whatsapp_get_direct_chat_by_contact(sender_phone_number)
+    chat = whatsapp_get_chat(sender_phone_number)
     return protect_untrusted_result(chat)
-
-
-@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
-def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> Dict[str, Any]:
-    """Get all WhatsApp chats involving the contact.
-    
-    Args:
-        jid: The contact's JID to search for
-        limit: Maximum number of chats to return (default 20)
-        page: Page number for pagination (default 0)
-    """  # fmt: skip
-    limit = require_bounded_int("limit", limit, 1, MAX_RESULTS_PER_CALL)
-    page = require_bounded_int("page", page, 0, MAX_PAGE)
-    chats = whatsapp_get_contact_chats(jid, limit, page)
-    return protect_untrusted_result(chats)
-
-
-@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
-def get_last_interaction(jid: str) -> Dict[str, Any]:
-    """Get most recent WhatsApp message involving the contact.
-    
-    Args:
-        jid: The JID of the contact to search for
-    """  # fmt: skip
-    message = whatsapp_get_last_interaction(jid)
-    return protect_untrusted_result(message)
 
 
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
@@ -568,7 +533,8 @@ def get_sync_status(chat_jid: Optional[str] = None) -> Dict[str, Any]:
     unpersisted events, connection transitions and restart counts. Counters describe
     observed event entries, not unique messages or guaranteed complete delivery.
     A quiet account is not a failure; an ageing queue or unresolved write is.
-    Optional chat_jid shows that conversation's known aliases and backfill outcomes.
+    Optional chat_jid (id, phone number or exact name) shows that conversation's
+    known aliases and backfill outcomes.
     history_complete remains unknown: no older messages on the phone is not proof
     of a complete lifetime archive. This tool never triggers synchronization.
     """  # fmt: skip

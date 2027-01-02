@@ -142,12 +142,10 @@ client keys and tool permissions. See [client authentication](CLIENT_AUTH.md).
 | Tool | Purpose |
 | --- | --- |
 | `search_contacts` | Find contacts by name or phone number. |
-| `list_chats` | List and filter conversations. |
-| `get_chat` | Read conversation metadata. |
-| `get_direct_chat_by_contact` | Find a direct conversation by phone number. |
-| `get_contact_chats` | Find conversations involving a contact. |
-| `get_last_interaction` | Read the latest stored interaction with a contact. |
+| `list_chats` | Find conversations by part of the name, or all the ones a person takes part in. |
+| `get_chat` | Read one conversation by id, phone number, or exact name. |
 | `list_messages` | Search messages and attachments by text, conversation, sender, date, or media type. |
+| `get_recent_activity` | Catch up on all the conversations that were active lately. |
 | `get_message_context` | Read messages around a specific message. |
 | `get_message_identity` | Inspect retained source identifiers and known aliases. |
 | `download_media` | Retrieve available images, audio, videos, and documents. |
@@ -160,8 +158,7 @@ MCP. See [text sending](docs/SENDING.md) for setup and outcome handling.
 
 Search supports substring matching and ranked full-text matching. It searches
 the stored archive, rather than requesting a new import for every query.
-Structured results include message references, context, pagination, and coverage
-information. See the [technical reference](docs/TECHNICAL_REFERENCE.md) for tool
+Results include message references, context, and pagination. See the [technical reference](docs/TECHNICAL_REFERENCE.md) for tool
 parameters and retrieval behavior.
 
 ## History and synchronization

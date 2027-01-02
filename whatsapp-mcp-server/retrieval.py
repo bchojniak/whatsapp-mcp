@@ -5,6 +5,7 @@ import math
 import re
 from datetime import datetime
 
+from identity import add_fold, fold
 from logical_messages import prepare_logical_messages
 
 MESSAGE_COLUMNS = (
@@ -168,8 +169,9 @@ def query_messages(
         filters.append("messages_fts MATCH ?")
         params.append(full_text_query(query))
     elif query:
-        filters.append("LOWER(messages.content) LIKE LOWER(?)")
-        params.append(f"%{query}%")
+        add_fold(conn)
+        filters.append("instr(wa_fold(messages.content), ?) > 0")
+        params.append(fold(query))
     fingerprint = hashlib.sha256(
         json.dumps(
             [

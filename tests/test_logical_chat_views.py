@@ -120,11 +120,17 @@ class LogicalChatViewTests(unittest.TestCase):
             tuple(record.values()),
         )
 
+    def last(self, person):
+        found = wa.list_messages(
+            sender_phone_number=person, limit=1, include_context=False
+        )
+        return found["matches"][0]
+
     def test_alias_chats_collapse_before_limit_and_offset(self):
-        pages = [wa.list_chats(limit=1, page=page) for page in range(4)]
-        self.assertEqual([page[0].jid for page in pages[:3]], [LID, GROUP, OTHER])
+        pages = [wa.list_chats(limit=1, page=page)["chats"] for page in range(4)]
+        self.assertEqual([page[0].chat_jid for page in pages[:3]], [LID, GROUP, OTHER])
         self.assertEqual(pages[3], [])
-        self.assertEqual(len(wa.list_chats(limit=2)), 2)
+        self.assertEqual(len(wa.list_chats(limit=2)["chats"]), 2)
 
     def test_small_page_does_not_look_up_every_preview(self):
         with sqlite3.connect(self.path) as conn:
@@ -150,14 +156,14 @@ class LogicalChatViewTests(unittest.TestCase):
                 return conn
 
             with patch.object(wa, "open_messages_db", counted):
-                self.assertEqual(len(wa.list_chats(limit=limit)), limit)
+                self.assertEqual(len(wa.list_chats(limit=limit)["chats"]), limit)
             return steps
 
         self.assertLess(work(1) * 3, work(300))
 
     def test_alias_replay_does_not_change_timestamp_tie_winner(self):
         self.add_message("a", content="first", timestamp=TIME)
-        chats = wa.list_chats()
+        chats = wa.list_chats()["chats"]
         self.assertEqual(len(chats), 3)
         self.assertEqual(chats[0].last_message, "tie winner")
 
@@ -169,14 +175,14 @@ class LogicalChatViewTests(unittest.TestCase):
         )
         for requested in (LID, PHONE):
             chat = wa.get_chat(requested)
-            self.assertEqual(chat.jid, LID)
+            self.assertEqual(chat.chat_jid, LID)
             self.assertEqual(chat.last_message, "latest alias message")
             self.assertEqual(chat.name, "João Oliveira")
             self.assertEqual(chat.last_message_time.hour, 11)
-        self.assertEqual(wa.list_chats()[0], wa.get_chat(PHONE))
+        self.assertEqual(wa.list_chats()["chats"][0], wa.get_chat(PHONE))
 
     def test_optional_previews_preserve_chat_family_and_timestamp(self):
-        chats = wa.list_chats(include_last_message=False)
+        chats = wa.list_chats(include_last_message=False)["chats"]
         self.assertEqual(len(chats), 3)
         for chat in chats:
             self.assertIsNone(chat.last_message)
@@ -187,55 +193,86 @@ class LogicalChatViewTests(unittest.TestCase):
     def test_search_matches_secondary_alias_titles_and_enriched_names(self):
         for query in ("Secondary", "joao", "15550001111", "555@lid"):
             with self.subTest(query=query):
-                chats = wa.list_chats(query=query, limit=1)
-                self.assertEqual([chat.jid for chat in chats], [LID])
-                self.assertEqual(wa.list_chats(query=query, limit=1, page=1), [])
+                chats = wa.list_chats(query=query, limit=1)["chats"]
+                self.assertEqual([chat.chat_jid for chat in chats], [LID])
+                self.assertEqual(wa.list_chats(query=query, limit=1, page=1)["chats"], [])
 
     def test_phone_or_lid_search_works_without_stored_counterpart_or_contact_name(self):
         self.identities.names.clear()
         self.execute("DELETE FROM chats WHERE jid=?", (PHONE,))
-        self.assertEqual(wa.list_chats(query="15550001111")[0].jid, LID)
+        self.assertEqual(wa.list_chats(query="15550001111")["chats"][0].chat_jid, LID)
         self.execute("UPDATE chats SET jid=? WHERE jid=?", (PHONE, LID))
-        self.assertEqual(wa.list_chats(query="555@lid")[0].jid, PHONE)
+        self.assertEqual(wa.list_chats(query="555@lid")["chats"][0].chat_jid, PHONE)
 
     def test_get_chat_resolves_verified_alias_without_alias_chat_row(self):
         self.execute("DELETE FROM chats WHERE jid=?", (PHONE,))
         self.add_message("new")
-        self.assertEqual(wa.get_chat(PHONE).jid, LID)
+        self.assertEqual(wa.get_chat(PHONE).chat_jid, LID)
         self.assertEqual(wa.get_chat(PHONE).last_message, "latest alias message")
-        self.assertEqual(wa.get_direct_chat_by_contact("15550001111").jid, LID)
-        self.assertIsNone(wa.get_direct_chat_by_contact("5550001111"))
-        self.assertIsNone(wa.get_chat("missing@lid"))
+        self.assertEqual(wa.get_chat("15550001111").chat_jid, LID)
+        self.assertEqual(wa.get_chat("+1 (555) 000-1111").chat_jid, LID)
+        for missing in ("5550001111", "missing@lid"):
+            with self.assertRaisesRegex(ValueError, "no stored chat.*list_chats"):
+                wa.get_chat(missing)
 
     def test_contact_chats_page_once_and_keep_full_group_preview(self):
         for address in (LID, PHONE, "15550001111", "555"):
             with self.subTest(address=address):
-                chats = wa.get_contact_chats(address)
-                self.assertEqual([chat.jid for chat in chats], [LID, GROUP])
+                chats = wa.list_chats(contact=address)["chats"]
+                self.assertEqual([chat.chat_jid for chat in chats], [LID, GROUP])
                 self.assertEqual(chats[0].last_message, "tie winner")
                 self.assertEqual(chats[1].last_message, "latest group message")
                 self.assertEqual(
-                    wa.get_contact_chats(address, limit=1, page=1), chats[1:]
+                    wa.list_chats(contact=address, limit=1, page=1)["chats"], chats[1:]
                 )
-                self.assertEqual(wa.get_contact_chats(address, limit=1, page=2), [])
-        self.assertEqual(wa.get_contact_chats("missing@lid"), [])
+                self.assertEqual(wa.list_chats(contact=address, limit=1, page=2)["chats"], [])
+        with self.assertRaisesRegex(ValueError, "no stored contact.*search_contacts"):
+            wa.list_chats(contact="missing@lid")
+        self.assertEqual(
+            [wa.list_chats(contact=PHONE, limit=1, page=p)["has_more"] for p in (0, 1)],
+            [True, False],
+        )
+        both = wa.list_chats(query="team", contact="joao oliveira")
+        self.assertEqual([chat.chat_jid for chat in both["chats"]], [GROUP])
 
     def test_last_interaction_reads_alias_and_rejects_unrelated_contact(self):
         self.add_message("new")
         for address in (LID, PHONE):
-            self.assertIn("latest alias message", wa.get_last_interaction(address))
-            self.assertNotIn("unrelated message", wa.get_last_interaction(address))
-        self.assertIsNone(wa.get_last_interaction("missing@lid"))
+            self.assertEqual(self.last(address)["content"], "latest alias message")
+        self.assertEqual(self.last("18880000000")["message_id"], "group-latest")
+        with self.assertRaisesRegex(ValueError, "no stored contact"):
+            self.last("missing@lid")
+
+    def test_exact_names_are_accepted_and_doubtful_ones_explained(self):
+        self.assertEqual(wa.get_chat("joao oliveira").chat_jid, LID)
+        self.assertEqual(wa.get_chat("TEAM").chat_jid, GROUP)
+        self.assertEqual(
+            wa.list_messages(chat_jid="Team", sender_phone_number="João Oliveira")[
+                "matches"
+            ][0]["content"],
+            "contact participated",
+        )
+        for read in (wa.get_chat, lambda name: wa.list_messages(chat_jid=name)):
+            with self.assertRaisesRegex(ValueError, r"called exactly 'joão'.*'João Oliveira' \(555@lid\)"):
+                read("joão")
+            with self.assertRaisesRegex(ValueError, "called exactly 'Nobody'. list_chats"):
+                read("Nobody")
+        self.execute("UPDATE chats SET name='Team' WHERE jid=?", (OTHER,))
+        with self.assertRaisesRegex(ValueError, r"2 chats are called 'team'.*team@g.us.*18880000000@s"):
+            wa.get_chat("team")
+
+    def test_a_name_made_of_digits_never_stands_for_a_phone(self):
+        self.execute("UPDATE chats SET name='19990000000' WHERE jid=?", (OTHER,))
+        with self.assertRaisesRegex(ValueError, "no stored chat"):
+            wa.get_chat("19990000000")
 
     def test_last_interaction_media_reference_is_an_actual_source(self):
         self.add_message("photo", chat=LID, sender="555", content="")
         self.add_message("photo", content="caption", media_type="image")
-        formatted = wa.get_last_interaction(LID)
-        self.assertIn("caption", formatted)
-        self.assertIn("Message ID: photo", formatted)
-        self.assertIn("Chat JID: " + PHONE, formatted)
+        source = {"message_id": "photo", "chat_jid": PHONE}
+        self.assertEqual(self.last(LID)["media"]["source_reference"], source)
         self.execute("DELETE FROM chats WHERE jid=?", (PHONE,))
-        self.assertIn("Chat JID: " + PHONE, wa.get_last_interaction(PHONE))
+        self.assertEqual(self.last(PHONE)["media"]["source_reference"], source)
 
     def test_unverified_same_name_chats_are_not_collapsed(self):
         self.identities.path = str(self.root / "missing.db")
@@ -243,9 +280,9 @@ class LogicalChatViewTests(unittest.TestCase):
         self.execute(
             "UPDATE chats SET name='Same name' WHERE jid IN (?,?)", (LID, PHONE)
         )
-        self.assertEqual(len(wa.list_chats()), 4)
-        self.assertEqual(wa.get_chat(PHONE).jid, PHONE)
-        self.assertEqual(wa.get_chat(LID).jid, LID)
+        self.assertEqual(len(wa.list_chats()["chats"]), 4)
+        self.assertEqual(wa.get_chat(PHONE).chat_jid, PHONE)
+        self.assertEqual(wa.get_chat(LID).chat_jid, LID)
 
     def test_namespace_collision_does_not_select_another_person(self):
         with sqlite3.connect(self.session) as conn:
@@ -265,11 +302,10 @@ class LogicalChatViewTests(unittest.TestCase):
             content="ambiguous sender",
         )
         self.assertEqual(
-            [chat.jid for chat in wa.get_contact_chats(PHONE)], [LID, GROUP]
+            [chat.chat_jid for chat in wa.list_chats(contact=PHONE)["chats"]], [LID, GROUP]
         )
-        self.assertNotIn("latest alias message", wa.get_last_interaction(PHONE))
-        self.assertNotIn("ambiguous sender", wa.get_last_interaction(PHONE))
-        self.assertEqual(wa.get_direct_chat_by_contact("15550001111").jid, LID)
+        self.assertEqual(self.last(PHONE)["message_id"], "b")
+        self.assertEqual(wa.get_chat("15550001111").chat_jid, LID)
 
     def test_offset_timestamps_choose_latest_instant_for_preview_and_order(self):
         earlier = "2026-10-03T23:00:00+14:00"
@@ -291,9 +327,9 @@ class LogicalChatViewTests(unittest.TestCase):
         chat = wa.get_chat(PHONE)
         self.assertEqual(chat.last_message, "newest instant")
         self.assertEqual(chat.last_message_time.isoformat(), later)
-        self.assertEqual([item.jid for item in wa.list_chats()], [LID, OTHER, GROUP])
-        self.assertIn("newest instant", wa.get_last_interaction(PHONE))
-        self.assertEqual(wa.get_contact_chats(PHONE)[0].last_message, "newest instant")
+        self.assertEqual([item.chat_jid for item in wa.list_chats()["chats"]], [LID, OTHER, GROUP])
+        self.assertEqual(self.last(PHONE)["content"], "newest instant")
+        self.assertEqual(wa.list_chats(contact=PHONE)["chats"][0].last_message, "newest instant")
 
     def test_media_type_matches_selected_physical_media_source(self):
         for name, kind in (
@@ -311,11 +347,14 @@ class LogicalChatViewTests(unittest.TestCase):
             "file_sha256=X'01',file_enc_sha256=X'01',file_length=1 WHERE id=? AND chat_jid=?",
             ("variant", PHONE),
         )
-        formatted = wa.get_last_interaction(PHONE)
-        self.assertIn("[audio - Message ID: variant - Chat JID: " + PHONE, formatted)
+        media = self.last(PHONE)["media"]
+        self.assertEqual(media["type"], "audio")
+        self.assertEqual(
+            media["source_reference"], {"message_id": "variant", "chat_jid": PHONE}
+        )
 
     def test_unambiguous_bare_lid_direct_lookup_is_preserved(self):
-        self.assertEqual(wa.get_direct_chat_by_contact("555").jid, LID)
+        self.assertEqual(wa.get_chat("555").chat_jid, LID)
 
     def test_preparing_logical_chats_twice_is_safe(self):
         with sqlite3.connect(self.path) as conn:
@@ -335,9 +374,9 @@ class LogicalChatViewTests(unittest.TestCase):
             chats_before = conn.execute(
                 "SELECT rowid,* FROM chats ORDER BY rowid"
             ).fetchall()
-        wa.list_chats()
-        wa.get_contact_chats(PHONE)
-        wa.get_last_interaction(PHONE)
+        wa.list_chats()["chats"]
+        wa.list_chats(contact=PHONE)["chats"]
+        self.last(PHONE)
         wa.get_chat(PHONE)
         with sqlite3.connect(self.path) as conn:
             self.assertEqual(

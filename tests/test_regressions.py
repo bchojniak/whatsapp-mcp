@@ -54,18 +54,18 @@ class RegressionTests(unittest.TestCase):
         wa.identities = IdentityIndex(str(self.session))
 
     def test_chat_previews_optional(self):
-        self.assertEqual(len(wa.list_chats(include_last_message=False)), 2)
+        self.assertEqual(len(wa.list_chats(include_last_message=False)["chats"]), 2)
         self.assertIsNone(wa.get_chat("999@lid", False).last_message)
 
     def test_timestamp_ties_do_not_duplicate_chats(self):
-        chats = wa.list_chats()
+        chats = wa.list_chats()["chats"]
         self.assertEqual(len(chats), 2)
         self.assertEqual(chats[0].last_message, "second")
 
     def test_database_failure_is_not_empty_result(self):
         Path(wa.MESSAGES_DB_PATH).unlink()
         with self.assertRaises(RuntimeError):
-            wa.list_chats()
+            wa.list_chats()["chats"]
         self.assertFalse(Path(wa.MESSAGES_DB_PATH).exists())
 
     def test_schema_error_is_explicit(self):
@@ -86,17 +86,18 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(result[0].phone_number, "5511999999999")
 
     def test_chat_search_uses_accent_insensitive_enriched_names(self):
-        self.assertEqual(wa.list_chats(query="Joao")[0].jid, "999@lid")
+        self.assertEqual(wa.list_chats(query="Joao")["chats"][0].chat_jid, "999@lid")
 
     def test_phone_search_finds_lid_chat(self):
-        self.assertEqual(wa.get_direct_chat_by_contact("5511999999999").jid, "999@lid")
+        self.assertEqual(wa.get_chat("5511999999999").chat_jid, "999@lid")
         self.assertIn(
             "second",
             wa.list_messages(
-                sender_phone_number="5511999999999", include_context=False
+                sender_phone_number="5511999999999",
+                include_context=False,
+                response_format="text",
             ),
         )
-        self.assertIn("second", wa.get_last_interaction("5511999999999"))
 
     def test_context_preserves_order_media_and_chat_boundary(self):
         with sqlite3.connect(wa.MESSAGES_DB_PATH) as conn:
@@ -116,7 +117,7 @@ class RegressionTests(unittest.TestCase):
         )
         self.assertEqual([message.id for message in context.after], ["b", "later"])
         self.assertEqual(wa.get_message_context("b", 0, 0).before, [])
-        self.assertNotIn("group message", wa.list_messages(query="first", limit=1))
+        self.assertNotIn("group message", wa.list_messages(query="first", limit=1, response_format="text"))
 
     def test_message_date_and_text_filters(self):
         result = wa.list_messages(
@@ -125,11 +126,14 @@ class RegressionTests(unittest.TestCase):
             chat_jid="999@lid",
             query="SECOND",
             include_context=False,
+            response_format="text",
         )
         self.assertIn("second", result)
         self.assertNotIn("first", result)
         self.assertEqual(
-            wa.list_messages(query="missing", include_context=False),
+            wa.list_messages(
+                query="missing", include_context=False, response_format="text"
+            ),
             "No messages to display.",
         )
         with self.assertRaisesRegex(ValueError, "Invalid date format for 'after'"):
@@ -150,10 +154,11 @@ class RegressionTests(unittest.TestCase):
             connection.close.assert_called_once()
 
     def test_partial_phone_does_not_select_another_person(self):
-        self.assertIsNone(wa.get_direct_chat_by_contact("9999"))
+        with self.assertRaisesRegex(ValueError, "no stored chat"):
+            wa.get_chat("9999")
 
     def test_contact_chats_unique_with_latest_preview(self):
-        chats = wa.get_contact_chats("5511999999999")
+        chats = wa.list_chats(contact="5511999999999")["chats"]
         self.assertEqual(len(chats), 2)
         self.assertEqual(chats[0].last_message, "second")
 

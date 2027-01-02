@@ -191,6 +191,27 @@ class PolicyTests(unittest.TestCase):
         self.assertNotIn("get_message_identity", client.tools)
         self.assertEqual(client.tools, LEGACY_READ_TOOLS)
 
+    def test_retired_tool_names_still_load_and_grant_nothing(self):
+        names = [
+            "download_media",
+            "get_chat",
+            "get_contact_chats",
+            "get_direct_chat_by_contact",
+            "get_last_interaction",
+            "get_message_context",
+            "get_message_identity",
+            "get_recent_activity",
+            "get_sync_status",
+            "list_chats",
+            "list_messages",
+            "search_contacts",
+            "send_message",
+        ]
+        digest = hashlib.sha256(KEY.encode()).hexdigest()
+        raw = json.dumps({"hub": {"key_sha256": digest, "tools": names}})
+        client = AccessPolicy.from_json(raw).authenticate(KEY)
+        self.assertEqual(client.tools, READ_TOOLS | {"send_message"})
+
     def test_write_permission_is_explicit_and_tunnel_accepts_it(self):
         raw = json.dumps(
             {

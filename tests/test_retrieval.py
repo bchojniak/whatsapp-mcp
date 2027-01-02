@@ -76,9 +76,14 @@ class RetrievalTests(unittest.TestCase):
             )
 
     def search(self, **kwargs):
-        return wa.list_messages(
-            response_format="structured", include_context=False, **kwargs
-        )
+        return wa.list_messages(include_context=False, **kwargs)
+
+    def coverage(self, chat_jid=None):
+        import requests
+
+        offline = requests.RequestException("offline")
+        with patch.object(requests, "get", side_effect=offline):
+            return wa.get_sync_status(chat_jid)["archive"]
 
     def test_exact_context_rejects_ambiguous_id_and_keeps_chat(self):
         self.add("a", "wrong chat", "2026-10-03T09:00:00Z", chat="other@g.us")
@@ -87,15 +92,16 @@ class RetrievalTests(unittest.TestCase):
         result = wa.get_message_context("a", chat_jid="555@lid")
         self.assertIn("João", result.message.content)
         self.assertNotIn(
-            "wrong chat", wa.list_messages(chat_jid="555@lid", query="João")
+            "wrong chat",
+            wa.list_messages(chat_jid="555@lid", query="João", response_format="text"),
         )
 
     def test_same_second_context_and_deduplication(self):
         result = wa.get_message_context("a", before=5, after=5, chat_jid="555@lid")
         self.assertEqual([msg.id for msg in result.after], ["b", "c"])
-        text = wa.list_messages(chat_jid="555@lid")
+        text = wa.list_messages(chat_jid="555@lid", response_format="text")
         self.assertEqual(text.count("same-second reply"), 1)
-        structured = wa.list_messages(response_format="structured")
+        structured = wa.list_messages()
         keys = [
             (row["chat_jid"], row["message_id"])
             for row in structured["matches"] + structured["context"]
@@ -107,12 +113,23 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual([row["message_id"] for row in result["matches"]], ["a"])
         self.assertEqual(result["matches"][0]["chat_jid"], "555@lid")
 
-    def test_substring_default_remains_compatible(self):
-        self.assertEqual(
-            wa.list_messages(query="joao", include_context=False),
-            "No messages to display.",
-        )
-        self.assertIn("João", wa.list_messages(query="João", include_context=False))
+    def test_substring_ignores_accents_and_case_and_is_literal(self):
+        for query in ("joao conf", "JOÃO CONF", "orcamento amanhã"):
+            found = self.search(query=query)["matches"]
+            self.assertEqual([row["message_id"] for row in found], ["a"], query)
+        self.assertEqual(self.search(query="confirmou amanha")["matches"], [])
+        self.add("percent", "50% de desconto", "2026-10-03T11:00:00Z")
+        found = self.search(query="0% d")["matches"]
+        self.assertEqual([row["message_id"] for row in found], ["percent"])
+        self.assertEqual(self.search(query="we%budget")["matches"], [])
+
+    def test_answers_leave_out_internal_identifiers(self):
+        found = wa.list_messages(chat_jid="555@lid")
+        recent = wa.get_recent_activity(since="2026-10-03T00:00:00Z")
+        context = wa.get_message_context("a", chat_jid="555@lid")
+        for answer in (found, recent, context.message.metadata):
+            self.assertNotIn("logical_id", json.dumps(answer))
+            self.assertNotIn("coverage", answer)
 
     def test_phone_chat_aliases_return_lid_messages(self):
         result = self.search(chat_jid="5511000000000@s.whatsapp.net")
@@ -249,7 +266,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(
             result["matches"][0]["media"]["source_metadata"], "not_captured"
         )
-        coverage = result["coverage"]["metadata_coverage"]
+        coverage = self.coverage()["metadata_coverage"]
         self.assertEqual(coverage["stored_media_types"], {"sticker": 1})
         self.assertEqual(coverage["media_rows_without_source_metadata"], 1)
         self.assertIsNone(coverage["phone_history_complete"])
@@ -298,7 +315,7 @@ class RetrievalTests(unittest.TestCase):
             )
         )
         with patch.dict(os.environ, {"WHATSAPP_HISTORY_BACKFILL_RUN_ID": "fixture"}):
-            result = self.search(chat_jid="555@lid")["coverage"]
+            result = self.coverage("555@lid")
         self.assertIsNone(result["history_complete"])
         self.assertEqual(result["stored_messages"], 3)
         self.assertEqual(
@@ -345,7 +362,7 @@ class RetrievalTests(unittest.TestCase):
             patch.dict(os.environ, {"WHATSAPP_HISTORY_BACKFILL_RUN_ID": "fixture"}),
             patch("archive_status.identities", wa.identities),
         ):
-            coverage = self.search(chat_jid="555@lid")["coverage"]
+            coverage = self.coverage("555@lid")
         self.assertEqual(coverage["stored_unique_message_ids"], 3)
         self.assertEqual(coverage["duplicate_alias_rows"], 1)
         self.assertEqual(coverage["preferred_request_jid"], phone)
@@ -365,7 +382,7 @@ class RetrievalTests(unittest.TestCase):
                 "UPDATE history_request_preferences SET request_jid='unrelated@s.whatsapp.net'"
             )
         self.assertIsNone(
-            self.search(chat_jid="555@lid")["coverage"]["preferred_request_jid"]
+            self.coverage("555@lid")["preferred_request_jid"]
         )
 
     def add_phone_copy(
@@ -390,11 +407,13 @@ class RetrievalTests(unittest.TestCase):
                 break
             cursor = response["next_cursor"]
         self.assertEqual([row["message_id"] for row in results], ["c", "b", "a"])
-        self.assertEqual(len({row["identity"]["logical_id"] for row in results}), 3)
+        found = [(row["message_id"], row["chat_jid"]) for row in results]
+        logical = {wa.get_message_identity(*one)["logical_id"] for one in found}
+        self.assertEqual(len(logical), 3)
         self.assertEqual(
             [row.id for row in wa.get_message_context("a").after], ["b", "c"]
         )
-        coverage = self.search()["coverage"]
+        coverage = self.coverage()
         self.assertEqual(coverage["stored_messages"], 3)
         self.assertEqual(coverage["raw_source_rows"], 4)
 
@@ -452,7 +471,7 @@ class RetrievalTests(unittest.TestCase):
         identity = wa.get_message_identity("a", phone)
         self.assertEqual(
             identity["logical_id"],
-            self.search(query="João")["matches"][0]["identity"]["logical_id"],
+            wa.get_message_identity("a", "555@lid")["logical_id"],
         )
         self.assertEqual(
             {s["chat_jid"] for s in identity["source_identifiers"]}, {phone, "555@lid"}
